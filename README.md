@@ -25,16 +25,20 @@ The viewer is written in classic Java (around J2SE 5.0) with AWT/Swing.
 ├── pom.xml                Maven build
 ├── src/
 │   ├── main/java/         Source code
-│   │   ├── geom/            Mathematical value types (Vec3, …)
-│   │   └── step/
-│   │       ├── p21/         Part 21 syntax layer (reading STEP files)
-│   │       ├── model/       STEP entity classes
-│   │       └── build/       Conversion from records to entities
-│   └── test/java/         Test code (same package structure)
+│   │   ├── geom/            Mathematical value types (Vec3, Frame3)
+│   │   ├── step/
+│   │   │   ├── p21/         Part 21 syntax layer (reading STEP files)
+│   │   │   ├── model/       STEP entity classes
+│   │   │   └── build/       Conversion from records to entities
+│   │   ├── render/          Edge tessellation and projection
+│   │   ├── dataset/         Reading the dataset's metadata (view cameras)
+│   │   └── ui/              Swing viewer (entry point: ui.ViewerMain)
+│   ├── test/java/         Test code (same package structure)
+│   └── test/resources/    Synthetic STEP solids for the tests
 └── OrlaMechCAD-Nano/      Dataset (placed here separately)
 ```
 
-The packages under `src/main/java/` are planned in `docs/static-structure.md` (with the details of `step.p21` and `step.model` in `docs/static-structure-p21.md` and `docs/static-structure-model.md`).
+The packages under `src/main/java/` are described in `docs/static-structure.md` (with the details of `step.p21` and `step.model` in `docs/static-structure-p21.md` and `docs/static-structure-model.md`).
 
 ## Build and test
 
@@ -45,4 +49,27 @@ mvn compile   # compile
 mvn test      # run the tests (JUnit 4)
 ```
 
-The dataset tests read `OrlaMechCAD-Nano/` in the project root. To use another location, run them with `mvn test -Ddataset.dir=<path>`.
+The dataset tests read `OrlaMechCAD-Nano/` in the project root. To use another location, run them with `mvn test -Ddataset.dir=<path>`. If the dataset is missing, those tests are skipped.
+
+## Running the viewer
+
+After `mvn compile`, start the viewer with the `java` command and the path of a STEP file:
+
+```sh
+java -cp target/classes ui.ViewerMain OrlaMechCAD-Nano/parts/part_2478c3bd693ffcf584533590/geometry.step
+```
+
+The window shows the edges of the solid as a wireframe, with a button for each view (isometric, and from ±X, ±Y, ±Z). Warnings about unsupported entity types are printed to standard error, and edges whose curve type is not yet supported are drawn as dashed orange segments.
+
+To write the seven views as PNG images instead of opening a window, add `--export <dir>`.
+
+## Visual check
+
+`ui.VisualCheckMain` shows the viewer's wireframe next to the dataset's rendering of the same part and view, and records a pass or fail for each pair in a CSV file:
+
+```sh
+java -cp target/classes ui.VisualCheckMain OrlaMechCAD-Nano/parts .steering/2026-12-06-1_basics-vcheck.csv \
+    part_2478c3bd693ffcf584533590 part_53ddd4a1319a133667aa98c9 part_cf58dd1f28d8664f96c4e1ff
+```
+
+The wireframe is drawn with the camera that the dataset recorded for the image (`views/index.json`), so both sides show the part in the same direction, at the same scale and position. The wireframe is also drawn in red over the image (the check box **Overlay the wireframe on the image**, Alt+O, turns this off). If the two do not quite agree, the sliders below move the wireframe along X, Y, and Z and rotate it about the vertical axis through the center of the part, and **Reset** (Alt+R) sets them back to zero; the adjustment is saved with the result, in the columns `dx_mm,dy_mm,dz_mm,rz_deg`. Without part ids, all 14 parts are listed. Each click on **Pass** or **Fail** (Alt+P / Alt+F) saves the result with its comment and moves to the next pair. Started again with the same CSV file, the tool shows the earlier results and resumes where it stopped.

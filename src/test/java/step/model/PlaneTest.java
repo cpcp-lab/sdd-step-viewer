@@ -1,0 +1,26 @@
+package step.model;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+import geom.Frame3;
+import geom.Vec3;
+
+public class PlaneTest {
+
+    private static final double EPS = 1e-12;
+
+    @Test
+    public void evaluateAndNormalInATiltedFrame() {
+        Axis2Placement3D position = Shapes.tilted();
+        Frame3 f = position.toFrame();
+        Plane plane = new Plane(0, "", position);
+        Vec3 expected = f.getOrigin().add(f.getX().scale(3)).add(f.getY().scale(-2));
+        assertEquals(0, expected.distance(plane.evaluate(3, -2)), EPS);
+        assertEquals(0, f.getZ().distance(plane.normal(3, -2)), EPS);
+        assertEquals(0, plane.distanceTo(plane.evaluate(7, 1)), EPS);
+        assertEquals(4, plane.distanceTo(plane.evaluate(7, 1).add(f.getZ().scale(4))), EPS);
+    }
+
+}

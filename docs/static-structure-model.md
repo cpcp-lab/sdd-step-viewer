@@ -4,14 +4,14 @@ This document describes the classes of package `step.model`: the typed entity cl
 
 The entities are built from the records of `step.p21` by `step.build` (see `static-structure.md` §5 and `dynamic-process.md`). `step.model` itself depends only on `geom`; it does not know the file syntax.
 
-The implementation will be in `src/main/java/step/model/`.
+The implementation is in `src/main/java/step/model/`. As of stage 2 (`.steering/2026-12-06-1_basics.md`), every class of this document is implemented except `Ellipse`, the B-spline curves, `ConicalSurface`, `ToroidalSurface`, and the visitor of section 8. These are added in later stages.
 
 ## 1. Root and inheritance
 
 The Java root class `StepEntity` is an implementation device: EXPRESS has no common supertype of all entities. Below it, the hierarchy follows AP214 / ISO 10303-42, with intermediate supertypes kept where they carry shared attributes or behavior. Classes in *italics* are abstract.
 
 ```
-StepEntity*                              id, name; accept(EntityVisitor)
+StepEntity*                              id, name; getStepType()
 ├── RepresentationItem*
 │   ├── GeometricRepresentationItem*
 │   │   ├── Point*
@@ -20,7 +20,7 @@ StepEntity*                              id, name; accept(EntityVisitor)
 │   │   ├── Vector
 │   │   ├── Placement*
 │   │   │   └── Axis2Placement3D
-│   │   ├── Curve*                       evaluate(t), parameterOf(p), range()
+│   │   ├── Curve*                       evaluate(t), parameterOf(p), isPeriodic()
 │   │   │   ├── Line
 │   │   │   ├── Conic*
 │   │   │   │   ├── Circle
@@ -30,7 +30,7 @@ StepEntity*                              id, name; accept(EntityVisitor)
 │   │   │   │       └── RationalBSplineCurveWithKnots
 │   │   │   └── SurfaceCurve
 │   │   │       └── SeamCurve
-│   │   ├── Surface*                     evaluate(u, v), normal(u, v)
+│   │   ├── Surface*                     evaluate(u, v), normal(u, v), distanceTo(p)
 │   │   │   └── ElementarySurface*
 │   │   │       ├── Plane
 │   │   │       ├── CylindricalSurface
@@ -38,7 +38,7 @@ StepEntity*                              id, name; accept(EntityVisitor)
 │   │   │       └── ToroidalSurface
 │   │   └── SolidModel*
 │   │       └── ManifoldSolidBrep
-│   └── TopologicalRepresentationItem*   children()   (Composite)
+│   └── TopologicalRepresentationItem*   children(), collect(type)   (Composite)
 │       ├── Vertex*
 │       │   └── VertexPoint
 │       ├── Edge*                        start(), end()
@@ -67,6 +67,102 @@ The hierarchy simplifies the standard in a few places:
 
 ## 2. Geometry: points, directions, placements
 
+The class diagram below covers the geometric representation items of this section, section 4 (surfaces), and section 5 (solid). `Curve` is only a stub here; its subclasses are in section 3. Classes marked «see section N» are described in that section.
+
+```plantuml
+@startuml
+set separator none
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+
+package "step.model" {
+  abstract class StepEntity {
+    - id : int
+    - name : String
+    + {abstract} getStepType() : String
+  }
+  abstract class RepresentationItem
+  abstract class GeometricRepresentationItem
+
+  abstract class Point
+  class CartesianPoint {
+    - coordinates : Vec3
+    + toVec3() : Vec3
+  }
+  class Direction {
+    - directionRatios : Vec3
+    + toUnitVec3() : Vec3
+  }
+  class Vector {
+    - magnitude : double
+  }
+  abstract class Placement
+  class Axis2Placement3D {
+    + toFrame() : Frame3
+  }
+
+  abstract class Curve <<see section 3>>
+
+  abstract class Surface {
+    + {abstract} evaluate(u : double, v : double) : Vec3
+    + {abstract} normal(u : double, v : double) : Vec3
+    + {abstract} distanceTo(p : Vec3) : double
+  }
+  abstract class ElementarySurface
+  class Plane
+  class CylindricalSurface {
+    - radius : double
+  }
+  class ConicalSurface {
+    - radius : double
+    - semiAngle : double
+  }
+  class ToroidalSurface {
+    - majorRadius : double
+    - minorRadius : double
+  }
+
+  abstract class SolidModel
+  class ManifoldSolidBrep
+  class ClosedShell <<see section 6>>
+}
+
+package "geom" {
+  class Vec3
+  class Frame3
+}
+
+StepEntity <|-- RepresentationItem
+RepresentationItem <|-- GeometricRepresentationItem
+GeometricRepresentationItem <|-- Point
+Point <|-- CartesianPoint
+GeometricRepresentationItem <|-- Direction
+GeometricRepresentationItem <|-- Vector
+GeometricRepresentationItem <|-- Placement
+Placement <|-- Axis2Placement3D
+GeometricRepresentationItem <|-- Curve
+GeometricRepresentationItem <|-- Surface
+Surface <|-- ElementarySurface
+ElementarySurface <|-- Plane
+ElementarySurface <|-- CylindricalSurface
+ElementarySurface <|-- ConicalSurface
+ElementarySurface <|-- ToroidalSurface
+GeometricRepresentationItem <|-- SolidModel
+SolidModel <|-- ManifoldSolidBrep
+
+Vector --> "1" Direction : orientation
+Axis2Placement3D --> "1" CartesianPoint : location
+Axis2Placement3D --> "0..1" Direction : axis
+Axis2Placement3D --> "0..1" Direction : refDirection
+ElementarySurface --> "1" Axis2Placement3D : position
+ManifoldSolidBrep --> "1" ClosedShell : outer
+
+CartesianPoint ..> Vec3
+Axis2Placement3D ..> Frame3
+@enduml
+```
+
 The table gives each class's STEP attributes in their file order. Attributes in brackets are optional (`$`).
 
 | Class | STEP entity | Attributes | Overview |
@@ -78,12 +174,91 @@ The table gives each class's STEP attributes in their file order. Attributes in 
 
 ## 3. Geometry: curves
 
+```plantuml
+@startuml
+set separator none
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+
+package "step.model" {
+  abstract class GeometricRepresentationItem
+  abstract class Curve {
+    + {abstract} evaluate(t : double) : Vec3
+    + {abstract} parameterOf(p : Vec3) : double
+    + isStraight() : boolean
+    + isPeriodic() : boolean
+    + period() : double
+  }
+  class Line
+  abstract class Conic
+  class Circle {
+    - radius : double
+  }
+  class Ellipse {
+    - semiAxis1 : double
+    - semiAxis2 : double
+  }
+  abstract class BSplineCurve {
+    - degree : int
+    - curveForm : String
+    - closedCurve : boolean
+    - selfIntersect : boolean
+  }
+  class BSplineCurveWithKnots {
+    - knotMultiplicities : int[]
+    - knots : double[]
+    - knotSpec : String
+  }
+  class RationalBSplineCurveWithKnots {
+    - weightsData : double[]
+  }
+  class SurfaceCurve
+  class SeamCurve
+
+  class CartesianPoint <<see section 2>>
+  class Vector <<see section 2>>
+  class Axis2Placement3D <<see section 2>>
+}
+
+GeometricRepresentationItem <|-- Curve
+Curve <|-- Line
+Curve <|-- Conic
+Conic <|-- Circle
+Conic <|-- Ellipse
+Curve <|-- BSplineCurve
+BSplineCurve <|-- BSplineCurveWithKnots
+BSplineCurveWithKnots <|-- RationalBSplineCurveWithKnots
+Curve <|-- SurfaceCurve
+SurfaceCurve <|-- SeamCurve
+
+Line --> "1" CartesianPoint : pnt
+Line --> "1" Vector : dir
+Conic --> "1" Axis2Placement3D : position
+BSplineCurve --> "2..*" CartesianPoint : controlPointsList
+SurfaceCurve --> "1" Curve : curve3d
+
+note left of SurfaceCurve
+  Every Curve method delegates
+  to curve3d. The pcurves
+  (associatedGeometry) are
+  not read (FR-1.5).
+end note
+
+note bottom of RationalBSplineCurveWithKnots
+  built from a complex instance
+end note
+@enduml
+```
+
 `Curve` defines the polymorphic interface that the projection code uses (NFR-3.2):
 
 - `Vec3 evaluate(double t)`: the point at parameter `t`.
 - `double parameterOf(Vec3 p)`: the parameter of a point on the curve. It is used to find the parameter range of an edge from its two vertices.
-- `ParameterRange range()`: the natural range of the parameter, e.g. [0, 2π) for a circle, or the knot range for a B-spline.
-- `boolean isPeriodic()`: whether the curve is closed (circle, ellipse, closed B-spline).
+- `boolean isStraight()`: whether the curve is a straight line, so that two points describe any part of it. Only `Line` returns true (and `SurfaceCurve` when its 3D curve does). The tessellator uses it to draw a line edge as one segment.
+- `boolean isPeriodic()` and `double period()`: whether the curve is closed and periodic in its parameter (circle, ellipse, closed B-spline), and its period, e.g. 2π for a circle. `parameterOf` returns a value in [0, period) for a periodic curve.
+
+These methods have default implementations in `Curve` (not straight, not periodic), which the subclasses override.
 
 | Class | STEP entity | Attributes | Overview |
 | --- | --- | --- | --- |
@@ -93,7 +268,7 @@ The table gives each class's STEP attributes in their file order. Attributes in 
 | `Ellipse` | `ELLIPSE` | `semiAxis1`, `semiAxis2` | C(t) = c + a cos t · x + b sin t · y. |
 | `BSplineCurve` (abstract) | `B_SPLINE_CURVE` | `degree`, `controlPointsList`, `curveForm`, `closedCurve`, `selfIntersect` | Holds the control points and the degree. |
 | `BSplineCurveWithKnots` | `B_SPLINE_CURVE_WITH_KNOTS` | `knotMultiplicities`, `knots`, `knotSpec` | Expands the knots by their multiplicities, and evaluates the curve with de Boor's algorithm. |
-| `RationalBSplineCurveWithKnots` | complex instance `(… B_SPLINE_CURVE_WITH_KNOTS … RATIONAL_B_SPLINE_CURVE …)` | `weightsData` | NURBS. Evaluates in homogeneous coordinates and divides by the weight. It is built from a `ComplexRecord` (see `static-structure.md` §5.2). |
+| `RationalBSplineCurveWithKnots` | complex instance `(… B_SPLINE_CURVE_WITH_KNOTS … RATIONAL_B_SPLINE_CURVE …)` | `weightsData` | NURBS. Evaluates in homogeneous coordinates and divides by the weight. It is built from a `ComplexRecord` (see `static-structure.md` §5.3). |
 | `SurfaceCurve` | `SURFACE_CURVE` | `curve3d: Curve`, `associatedGeometry`, `masterRepresentation` | A curve on surfaces. Only `curve3d` is used: every `Curve` method delegates to it. The pcurves in `associatedGeometry` are not read (FR-1.5). |
 | `SeamCurve` | `SEAM_CURVE` | (same as `SurfaceCurve`) | The seam edge of a closed surface. Behaves like `SurfaceCurve`. |
 
@@ -101,7 +276,7 @@ Because `SurfaceCurve` delegates to its 3D curve, an `EdgeCurve` treats wrapped 
 
 ## 4. Geometry: surfaces
 
-`Surface` defines `Vec3 evaluate(double u, double v)` and `Vec3 normal(double u, double v)`. Rendering uses them for depth display (FR-3.3), and they are needed to orient faces.
+`Surface` defines `Vec3 evaluate(double u, double v)` and `Vec3 normal(double u, double v)`. Rendering uses them for depth display (FR-3.3), and they are needed to orient faces. `double distanceTo(Vec3 p)` returns the distance from a point to the surface; the consistency tests use it to check that the vertices of a face lie on its surface.
 
 | Class | STEP entity | Attributes | Overview |
 | --- | --- | --- | --- |
@@ -119,19 +294,101 @@ Because `SurfaceCurve` delegates to its 3D curve, an `EdgeCurve` treats wrapped 
 
 ## 6. Topology
 
-The topological classes form a **Composite**: `TopologicalRepresentationItem.children()` returns the sub-elements, and leaf elements (vertices) return an empty list. The structure tree view of FR-3.1 and model-wide traversal use this.
+```plantuml
+@startuml
+set separator none
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+
+package "step.model" {
+  abstract class TopologicalRepresentationItem {
+    + {abstract} children() : List<TopologicalRepresentationItem>
+    + collect(type : Class<T>) : List<T>
+  }
+  abstract class Vertex {
+    + {abstract} point() : Vec3
+  }
+  class VertexPoint
+  abstract class Edge {
+    + {abstract} start() : Vertex
+    + {abstract} end() : Vertex
+  }
+  class EdgeCurve {
+    - sameSense : boolean
+    + parameterRange() : double[]
+    + isClosed() : boolean
+    + hasCurve() : boolean
+  }
+  class OrientedEdge {
+    - orientation : boolean
+  }
+  abstract class Loop
+  class EdgeLoop
+  class FaceBound {
+    - orientation : boolean
+  }
+  class FaceOuterBound
+  abstract class Face
+  abstract class FaceSurface
+  class AdvancedFace {
+    - sameSense : boolean
+  }
+  abstract class ConnectedFaceSet
+  class ClosedShell
+
+  class ManifoldSolidBrep <<see section 5>>
+  class CartesianPoint <<see section 2>>
+  abstract class Curve <<see section 3>>
+  abstract class Surface <<see section 4>>
+}
+
+TopologicalRepresentationItem <|-- Vertex
+Vertex <|-- VertexPoint
+TopologicalRepresentationItem <|-- Edge
+Edge <|-- EdgeCurve
+Edge <|-- OrientedEdge
+TopologicalRepresentationItem <|-- Loop
+Loop <|-- EdgeLoop
+TopologicalRepresentationItem <|-- FaceBound
+FaceBound <|-- FaceOuterBound
+TopologicalRepresentationItem <|-- Face
+Face <|-- FaceSurface
+FaceSurface <|-- AdvancedFace
+TopologicalRepresentationItem <|-- ConnectedFaceSet
+ConnectedFaceSet <|-- ClosedShell
+
+ManifoldSolidBrep --> "1" ClosedShell : outer
+ClosedShell --> "1..*" AdvancedFace : cfsFaces
+AdvancedFace --> "1..*" FaceBound : bounds
+FaceBound --> "1" EdgeLoop : bound
+EdgeLoop --> "1..*" OrientedEdge : edgeList
+OrientedEdge --> "1" EdgeCurve : edgeElement
+EdgeCurve --> "1" Vertex : edgeStart
+EdgeCurve --> "1" Vertex : edgeEnd
+VertexPoint --> "1" CartesianPoint : vertexGeometry
+EdgeCurve --> "0..1" Curve : edgeGeometry
+AdvancedFace --> "0..1" Surface : faceGeometry
+@enduml
+```
+
+The topological classes form a **Composite**: `TopologicalRepresentationItem.children()` returns the sub-elements, and leaf elements (vertices) return an empty list. The structure tree view of FR-3.1 and model-wide traversal use this. `collect(Class<T> type)` walks the tree below an item and returns the distinct items of a type, each once, even when it is shared: for example, `shell.collect(EdgeCurve.class)` returns every edge of a shell once, although two faces use it.
+
+`Vertex` declares `Vec3 point()`, although in STEP only the subtype `VERTEX_POINT` has a location. Edges and the renderer can then use any vertex without a cast.
 
 | Class | STEP entity | Attributes | `children()` | Overview |
 | --- | --- | --- | --- | --- |
 | `VertexPoint` | `VERTEX_POINT` | `vertexGeometry: CartesianPoint` | — | A vertex. |
 | `Edge` (abstract) | `EDGE` | — | — | Declares `start()` and `end()`. |
-| `EdgeCurve` | `EDGE_CURVE` | `edgeStart`, `edgeEnd`, `edgeGeometry: Curve`, `sameSense` | start, end | An edge, with its geometry trimmed by the two vertices. If `sameSense` is false, the edge runs against the curve's direction. If `edgeStart == edgeEnd`, the edge is closed (a full circle, FR-1.4). `sample(n)` returns points along the edge for drawing (FR-2.4). |
+| `EdgeCurve` | `EDGE_CURVE` | `edgeStart`, `edgeEnd`, `edgeGeometry: Curve`, `sameSense` | start, end | An edge, with its geometry trimmed by the two vertices. If `sameSense` is false, the edge runs against the curve's direction. If `edgeStart == edgeEnd`, the edge is closed (a full circle, FR-1.4). `parameterRange()` returns the parameters {t0, t1} at which the curve passes the start and end vertex, in the direction of the edge (see below). The curve is `null` if its type is not supported; `hasCurve()` tells. |
 | `OrientedEdge` | `ORIENTED_EDGE` | `edgeElement: EdgeCurve`, `orientation` | edge | An edge used in a loop, possibly reversed. Its `start()` and `end()` are derived: they are the `*` attributes in the file, and are swapped when `orientation` is false. |
 | `EdgeLoop` | `EDGE_LOOP` | `edgeList: List<OrientedEdge>` | edges | A closed chain of oriented edges. |
 | `FaceBound` | `FACE_BOUND` | `bound: EdgeLoop`, `orientation` | loop | One boundary of a face. If `orientation` is false, the loop is used reversed. |
 | `FaceOuterBound` | `FACE_OUTER_BOUND` | (same as `FaceBound`) | loop | Marks the outer boundary. Only `sldprt2step` files use it (FR-1.4). |
-| `AdvancedFace` | `ADVANCED_FACE` | `bounds: List<FaceBound>`, `faceGeometry: Surface`, `sameSense` | bounds | A face: part of a surface, bounded by its loops. If `sameSense` is false, the face's outward normal is opposite to the surface normal. |
+| `AdvancedFace` | `ADVANCED_FACE` | `bounds: List<FaceBound>`, `faceGeometry: Surface`, `sameSense` | bounds | A face: part of a surface, bounded by its loops. If `sameSense` is false, the face's outward normal is opposite to the surface normal. The surface is `null` if its type is not supported. |
 | `ClosedShell` | `CLOSED_SHELL` | `cfsFaces: List<AdvancedFace>` | faces | The closed boundary of the solid. |
+
+**Parameter range of an edge.** `EdgeCurve.parameterRange()` returns {t0, t1} with C(t0) at the start vertex and C(t1) at the end vertex. The range increases when `sameSense` is true and decreases when it is false. On a line, t0 and t1 are simply the parameters of the two vertices. On a periodic curve, t1 is shifted by whole periods so that the range runs the right way round: a circle arc with `sameSense` true runs counterclockwise about the circle's axis from the start vertex to the end vertex, and a closed edge covers one full period. Turning an edge into points for drawing is not part of the model; it is done by `render.EdgeTessellator` (see `static-structure.md` §6).
 | `ManifoldSolidBrep` | (see section 5) | | shell | |
 
 ## 7. Representation
@@ -144,6 +401,8 @@ The topological classes form a **Composite**: `TopologicalRepresentationItem.chi
 Product-structure entities (`PRODUCT`, `PRODUCT_DEFINITION`, …), contexts, and units are not modeled. They carry no geometry.
 
 ## 8. Visitor
+
+*Planned; not implemented yet.*
 
 `StepEntity.accept(EntityVisitor v)` calls the `visit` method for the entity's concrete type (double dispatch). `EntityVisitor` declares one `visit` method per concrete class. `EntityVisitorAdapter` implements them all with empty bodies, so a visitor can override only the ones it needs.
 

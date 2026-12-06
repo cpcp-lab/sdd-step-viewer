@@ -175,18 +175,17 @@ Both are left out without warnings, as FR-1.5 requires.
 Each `EntityBuilder` knows the attribute order of one STEP entity type. It reads the parameters in that order, and calls `resolve` for references. For example, the builder for `CYLINDRICAL_SURFACE` does the following:
 
 ```java
-factory.register("CYLINDRICAL_SURFACE", new EntityBuilder() {
+f.register("CYLINDRICAL_SURFACE", new EntityBuilder() {
+    @Override
     public StepEntity build(InstanceRecord r, ModelBuilder ctx) {
         SimpleRecord s = r.asSimple();
-        String name = s.param(0).asString();
-        Axis2Placement3D position =
-            ctx.resolve(s.param(1).asReference(), Axis2Placement3D.class);
-        double radius = s.param(2).asDouble();
-        return new CylindricalSurface(s.id(), name, position, radius);
+        return new CylindricalSurface(s.getId(), s.param(0).asString(),
+                ctx.require(s.getId(), s.param(1), Axis2Placement3D.class), s.param(2).asDouble());
     }
 });
 ```
 
+- `ctx.require(...)` resolves a reference that must not be skipped (see 3.6); `ctx.optional(...)` and `ctx.resolveList(...)` are used where a skipped entity is allowed.
 - `asString()`, `asReference()`, and `asDouble()` are polymorphic (`Parameter` subclasses). A parameter of the wrong kind throws `Part21Exception`, which the builder reports as `ModelBuildException` with the instance id.
 - An optional attribute is checked with `isUnset()`. For example, `Axis2Placement3D` falls back to (0, 0, 1) and (1, 0, 0) when `axis` or `refDirection` is `$`.
 - For `ORIENTED_EDGE`, the builder ignores the two derived parameters (`*`), because `OrientedEdge.start()` and `end()` compute them.
@@ -226,12 +225,14 @@ When `resolve` reaches a type that has no builder, `SkipPolicy` decides what hap
 - types listed as ignored (the pcurve-related types of FR-1.5) are skipped silently;
 - any other type is skipped, and a warning with the id and type name is added to the model.
 
-In both cases `resolve` returns `null`, and the referring builder handles the missing value:
+In both cases `resolve` returns `null`, and remembers the id, so that a second reference to the same instance neither builds it again nor repeats the warning. The referring builder then handles the missing value, in one of four ways (`static-structure.md` §5.2):
 
-- For a **list attribute**, the builder drops the `null` element and keeps the rest. For example, a face whose surface type is unsupported is left out of its shell, and the other faces are still shown.
-- For a **required single attribute**, the builder adds a warning and returns `null` itself. The skip then propagates one level up, to a list where it is dropped.
+- **The curve of an edge or the surface of a face** (`ctx.optional`): the edge or face is kept with a `null` curve or surface. The topology stays complete, and the viewer draws such an edge as a straight placeholder segment between its vertices, so the gap in support is visible.
+- **The 3D curve of a `SURFACE_CURVE` or `SEAM_CURVE`**: the builder returns `null` itself, so the skip propagates one level up, to the edge.
+- **A list element** (`ctx.resolveList`): the element is left out, and the rest of the list is kept.
+- **Any other reference** (`ctx.require`): building stops with `ModelBuildException`, because the entity cannot be built without it (e.g. a vertex without its point).
 
-Loading therefore continues instead of failing, and the viewer shows as much of the solid as it can. For the 14 files of this dataset, every type that is reached has a builder, so in practice only the silent case occurs.
+Loading therefore continues instead of failing, and the viewer shows as much of the solid as it can. Once every type of FR-1.3 has a builder, only the silent case occurs for the 14 files of this dataset. In stage 2, which supports lines, circles, planes, and cylinders only, the Open CASCADE files report warnings for their ellipses, B-spline curves, cones, and tori.
 
 ### 3.7 Result
 

@@ -1,0 +1,40 @@
+# --- Java build output ---
+*.class
+bin/
+build/
+out/
+classes/
+target/
+*.jar
+*.war
+*.ear
+
+# JVM crash logs
+hs_err_pid*
+replay_pid*
+
+# --- Build tools ---
+.gradle/
+.mvn/wrapper/maven-wrapper.jar
+
+# --- IDEs and editors ---
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+*.swp
+*~
+
+# --- OS files ---
+.DS_Store
+Thumbs.db
+
+# --- Project-specific ---
+# Dataset: obtained separately (see README.md)
+OrlaMechCAD-Nano/
+# Scratch files
+tmp/

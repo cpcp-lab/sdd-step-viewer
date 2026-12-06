@@ -24,7 +24,6 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -54,16 +53,17 @@ import step.p21.Part21Reader;
  * java -cp target/classes ui.VisualCheckMain &lt;parts-dir&gt; &lt;result.csv&gt; [part-id ...]
  * </pre>
  *
- * For each part and each {@link ViewDirection}, it shows the viewer's wireframe on the left
- * and the dataset's rendering of the same view on the right. The image and the camera that
- * made it are taken from {@code parts/<id>/views/index.json} (see {@link ViewIndex}); the
- * wireframe is drawn with that camera, so the two can be compared pixel by pixel, and it can
- * also be drawn over the image (the default). If the two do not quite agree, sliders move the
+ * For each part and each {@link ViewDirection}, it shows the dataset's rendering of the view
+ * with the viewer's wireframe drawn over it in red on the left, and the rendering alone on
+ * the right. The image and the camera that made it are taken from
+ * {@code parts/<id>/views/index.json} (see {@link ViewIndex}); the wireframe is drawn with
+ * that camera, so the two can be compared pixel by pixel. If the two do not quite agree, sliders move the
  * model (along x, y, z, and by a rotation about the vertical line through the center of its
  * bounding box) until they do; the motion is recorded with the result, as a measure of the
  * error. The user marks each pair as pass or fail, with an optional comment. Every result is saved to the
  * CSV file at once (see {@link CheckLog}); when the tool is started again with the same
- * file, it shows the earlier results and starts at the first pair without one.
+ * file, it shows the earlier results and starts at the first pair without one. After the
+ * result of the last pair, it shows a summary and closes.
  *
  * <p>Without part ids, all parts in {@code parts-dir} are checked.</p>
  */
@@ -106,14 +106,15 @@ public class VisualCheckMain {
     /** Whether a page is on screen, so that the comment field belongs to {@link #page}. */
     private boolean pageShown;
 
-    private final WireframePanel wireframePanel = new WireframePanel();
+    /** The dataset image with the wireframe over it. */
     private final ImagePanel imagePanel = new ImagePanel();
+    /** The dataset image alone. */
+    private final ImagePanel plainPanel = new ImagePanel();
     private final JLabel title = new JLabel();
     private final JLabel note = new JLabel(" ");
     private final JLabel current = new JLabel();
     private final JLabel progress = new JLabel();
     private final JTextField comment = new JTextField(40);
-    private final JCheckBox overlay = new JCheckBox("Overlay the wireframe on the image", true);
     /** Sliders for dx, dy, dz (in translation steps) and rz (in rotation steps). */
     private final JSlider[] sliders = new JSlider[4];
     private final JLabel[] sliderValues = new JLabel[4];
@@ -184,12 +185,12 @@ public class VisualCheckMain {
     /** Builds the window without showing it. */
     JFrame buildFrame() {
         JPanel views = new JPanel(new GridLayout(1, 2, 8, 0));
-        wireframePanel.setPreferredSize(new Dimension(600, 600));
-        imagePanel.setPreferredSize(new Dimension(600, 600));
-        wireframePanel.setBorder(BorderFactory.createTitledBorder("STEP Viewer (wireframe of all edges)"));
-        imagePanel.setBorder(BorderFactory.createTitledBorder("Dataset rendering (shaded)"));
-        views.add(wireframePanel);
+        imagePanel.setPreferredSize(new Dimension(620, 620));
+        plainPanel.setPreferredSize(new Dimension(620, 620));
+        imagePanel.setBorder(BorderFactory.createTitledBorder("Dataset rendering with the viewer's wireframe (red)"));
+        plainPanel.setBorder(BorderFactory.createTitledBorder("Dataset rendering only"));
         views.add(imagePanel);
+        views.add(plainPanel);
 
         JPanel top = new JPanel(new GridLayout(2, 1));
         top.add(title);
@@ -231,14 +232,6 @@ public class VisualCheckMain {
             }
         });
 
-        overlay.setMnemonic(KeyEvent.VK_O);
-        overlay.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                showOverlay();
-            }
-        });
-
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
         buttons.add(prev);
         buttons.add(pass);
@@ -246,10 +239,13 @@ public class VisualCheckMain {
         buttons.add(new JLabel("Comment:"));
         buttons.add(comment);
         buttons.add(next);
-        JPanel status = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        status.add(overlay);
-        status.add(current);
-        status.add(progress);
+        JPanel statusLine = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        statusLine.add(current);
+        JPanel progressLine = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        progressLine.add(progress);
+        JPanel status = new JPanel(new GridLayout(2, 1));
+        status.add(statusLine);
+        status.add(progressLine);
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.add(adjustmentPanel(), BorderLayout.NORTH);
         bottom.add(buttons, BorderLayout.CENTER);
@@ -349,7 +345,6 @@ public class VisualCheckMain {
         sliderValues[1].setText(String.format(Locale.ROOT, mm, a.getDy()));
         sliderValues[2].setText(String.format(Locale.ROOT, mm, a.getDz()));
         sliderValues[3].setText(String.format(Locale.ROOT, "%+.2f deg", a.getRzDegrees()));
-        wireframePanel.setAdjustment(a);
         imagePanel.setAdjustment(a);
     }
 
@@ -395,26 +390,27 @@ public class VisualCheckMain {
         setTranslationStep(w);
         ViewRecord record = record(part, view);
         CameraProjection camera = record == null ? null : camera(record);
-        wireframePanel.setWireframe(w);
-        wireframePanel.setView(view);
-        wireframePanel.setCamera(camera);
         String imageName;
         if (record != null) {
             File image = new File(new File(partsDir, part), record.getPngPath());
             imageName = record.getPngPath();
-            imagePanel.setImage(readImage(image), "cannot read " + image);
+            BufferedImage picture = readImage(image);
+            imagePanel.setImage(picture, "cannot read " + image);
+            plainPanel.setImage(picture, "cannot read " + image);
+            imagePanel.setOverlay(wireframe(part), camera);
         } else {
             imageName = "none";
             imagePanel.setImage(null, "no dataset image: " + indexErrors.get(part));
+            plainPanel.setImage(null, "no dataset image: " + indexErrors.get(part));
+            imagePanel.setOverlay(null, null);
         }
-        showOverlay();
 
         title.setText("<html><b>" + part + "</b> (part " + (p / perPart + 1) + " of " + parts.size() + ")"
                 + " &nbsp; view <b>" + view.getLabel() + "</b> (" + (p % perPart + 1) + " of " + perPart + ")"
                 + " &nbsp; dataset image: " + imageName + "</html>");
         String hint = summaries.get(part);
         if (camera == null) {
-            hint += " The wireframe is fitted to the panel, since the dataset's camera is not known.";
+            hint += " No wireframe: the dataset's camera is not known.";
         } else if ("obb_axes".equals(record.getViewDirectionFrame())) {
             hint += " Drawn with the dataset's camera, which looks along the bounding box's axes.";
         } else {
@@ -428,25 +424,6 @@ public class VisualCheckMain {
         showStatus(entry);
     }
 
-    /** Turns the overlay on or off, as the check box does; for tests. */
-    void setOverlayForTest(boolean on) {
-        overlay.setSelected(on);
-        showOverlay();
-    }
-
-    /** Shows or hides the wireframe over the dataset image, as the check box says. */
-    private void showOverlay() {
-        if (!pageShown) {
-            return;
-        }
-        ViewRecord record = record(partOf(page), viewOf(page));
-        if (overlay.isSelected() && record != null) {
-            imagePanel.setOverlay(wireframe(partOf(page)), camera(record));
-        } else {
-            imagePanel.setOverlay(null, null);
-        }
-    }
-
     private void showStatus(CheckLog.Entry entry) {
         if (entry == null) {
             current.setText("Not checked yet.");
@@ -458,8 +435,20 @@ public class VisualCheckMain {
             current.setText("Recorded: FAIL.");
             current.setForeground(FAIL_COLOR);
         }
-        progress.setText("   Pass " + log.count(CheckLog.PASS) + ", fail " + log.count(CheckLog.FAIL) + ", of "
+        progress.setText("Pass " + count(CheckLog.PASS) + ", fail " + count(CheckLog.FAIL) + ", of "
                 + pageCount() + ".   Saved to " + resultFile.getPath());
+    }
+
+    /** Returns the number of pairs of this run (not of the whole log) with the given result. */
+    private int count(String result) {
+        int n = 0;
+        for (int p = 0; p < pageCount(); p++) {
+            CheckLog.Entry e = log.get(partOf(p), viewOf(p).name());
+            if (e != null && e.getResult().equals(result)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** Records a result for the current page, saves the log, and moves to the next page. */
@@ -472,8 +461,14 @@ public class VisualCheckMain {
                 go(page + 1);
             } else {
                 showStatus(log.get(part, view));
-                JOptionPane.showMessageDialog(frame, "That was the last view. Pass " + log.count(CheckLog.PASS)
-                        + ", fail " + log.count(CheckLog.FAIL) + ", of " + pageCount() + ".");
+                int unchecked = pageCount() - count(CheckLog.PASS) - count(CheckLog.FAIL);
+                JOptionPane.showMessageDialog(frame, "That was the last view. Pass " + count(CheckLog.PASS)
+                        + ", fail " + count(CheckLog.FAIL) + ", of " + pageCount() + "."
+                        + (unchecked > 0 ? " " + unchecked + " not checked yet; start again to check them." : "")
+                        + "\nThe results are saved in " + resultFile.getPath() + ". The tool now closes.");
+                frame.dispose();
+                // The results are saved; exit at once rather than wait for AWT to shut down.
+                System.exit(0);
             }
         }
     }

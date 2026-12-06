@@ -1,6 +1,7 @@
 package step.model;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -31,6 +32,40 @@ public class CylindricalSurfaceTest {
             assertEquals(0, cylinder.distanceTo(p), EPS);
         }
         assertEquals(1, cylinder.distanceTo(f.toGlobal(4, 0, 2)), EPS);
+    }
+
+    @Test
+    public void parameterOfInvertsEvaluate() {
+        assertEquals(2 * Math.PI, cylinder.period(), 0);
+        for (int i = 0; i < 12; i++) {
+            double u = i * Math.PI / 6;
+            double[] uv = cylinder.parameterOf(cylinder.evaluate(u, i - 4));
+            assertEquals(u, uv[0], 1e-9);
+            assertEquals(i - 4, uv[1], 1e-9);
+        }
+    }
+
+    @Test
+    public void silhouetteRulingsAreWhereTheNormalIsPerpendicularToTheView() {
+        // Seen along the frame's y axis: the rulings at u = 0 and pi, i.e. at ±x.
+        double[] us = cylinder.silhouetteRulings(f.getY().scale(2));
+        assertEquals(2, us.length);
+        assertEquals(0, us[0], 1e-12);
+        assertEquals(Math.PI, us[1], 1e-12);
+        // An oblique direction: both rulings have normals perpendicular to it.
+        Vec3 d = f.getX().add(f.getY().scale(-2)).add(f.getZ().scale(5));
+        us = cylinder.silhouetteRulings(d);
+        assertEquals(2, us.length);
+        for (double u : us) {
+            assertEquals(0, cylinder.normal(u, 0).dot(d), 1e-12);
+            assertTrue(u >= 0 && u < 2 * Math.PI);
+        }
+        assertEquals(Math.PI, us[1] - us[0], 1e-12);
+    }
+
+    @Test
+    public void noSilhouetteAlongTheAxis() {
+        assertEquals(0, cylinder.silhouetteRulings(f.getZ().negate()).length);
     }
 
     @Test

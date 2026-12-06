@@ -54,7 +54,11 @@ public final class Adjustment {
         return new Vec3(pivot.getX() + c * x - s * y + dx, pivot.getY() + s * x + c * y + dy, p.getZ() + dz);
     }
 
-    /** Returns {@code base} applied to the points after they are moved by this adjustment. */
+    /**
+     * Returns {@code base} applied to the points after they are moved by this adjustment. Its
+     * {@link Projection#toViewer()} is the base direction rotated back by the adjustment's
+     * rotation: the moved model is seen from there in model coordinates.
+     */
     public Projection after(final Projection base, final Vec3 pivot) {
         if (isNone()) {
             return base;
@@ -63,6 +67,11 @@ public final class Adjustment {
             @Override
             public double[] toScreen(Vec3 p) {
                 return base.toScreen(apply(p, pivot));
+            }
+
+            @Override
+            public Vec3 toViewer() {
+                return new Adjustment(0, 0, 0, -rzDegrees).apply(base.toViewer(), Vec3.ZERO);
             }
         };
     }

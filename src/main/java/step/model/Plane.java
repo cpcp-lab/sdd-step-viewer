@@ -27,6 +27,12 @@ public class Plane extends ElementarySurface {
     }
 
     @Override
+    public double[] parameterOf(Vec3 p) {
+        Vec3 local = frame().toLocal(p);
+        return new double[] {local.getX(), local.getY()};
+    }
+
+    @Override
     public String getStepType() {
         return "PLANE";
     }

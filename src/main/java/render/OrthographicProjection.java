@@ -88,6 +88,11 @@ public class OrthographicProjection implements Projection {
     }
 
     @Override
+    public Vec3 toViewer() {
+        return view.getToViewer();
+    }
+
+    @Override
     public double[] toScreen(Vec3 p) {
         double u = p.dot(view.getRight());
         double v = p.dot(view.getUp());

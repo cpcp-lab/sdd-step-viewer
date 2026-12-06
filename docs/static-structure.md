@@ -12,13 +12,13 @@ The STEP data is held in two layers, and each layer has its own package:
 | `step.model` | **Semantics** (ISO 10303-42/43, AP214) | Typed entity classes whose inheritance follows the STEP EXPRESS schema, for example `Circle extends Conic extends Curve`. |
 | `step.build` | Conversion | Turns the records of `step.p21` into entities of `step.model`. |
 | `geom` | Mathematics | Value types for vectors, points, and frames (`Vec3`, `Frame3`). These are not STEP entities. |
-| `render` | Projection | Turns the edges of a model into polylines, and projects them onto the screen. It does not depend on AWT or Swing. |
+| `render` | Projection | Turns the edges of a model into polylines, finds the silhouette lines of its faces for a viewing direction, and projects both onto the screen. It does not depend on AWT or Swing. |
 | `dataset` | Dataset metadata | Reads the metadata of the OrlaMechCAD-Nano dataset that the viewer is checked against: the camera of each rendering (`views/index.json`). It does not depend on the other packages. |
 | `ui` | User interface | The Swing window that draws the projected polylines, the entry point `ViewerMain`, and the tool for the visual check. |
 
 ```
 geometry.step ──[Part21Reader]──▶ Part21File (records) ──[ModelBuilder + EntityFactory]──▶ StepModel (entities)
-StepModel ──[EdgeTessellator]──▶ Wireframe (polylines) ──[Projection]──▶ WireframePanel (screen)
+StepModel ──[EdgeTessellator, Silhouettes]──▶ Wireframe (polylines; silhouettes per direction) ──[Projection]──▶ WireframePanel (screen)
 ```
 
 The two layers are kept separate for two reasons:
@@ -95,12 +95,13 @@ The dataset contains three kinds of complex instance:
 | Class | Overview |
 | --- | --- |
 | `EdgeTessellator` | Turns an `EdgeCurve` into a `Polyline` over its parameter range (`EdgeCurve.parameterRange()`). A straight curve (`Curve.isStraight()`) gives one segment. A periodic curve gives 64 segments per full turn, and proportionally fewer for an arc (FR-2.4; the number is fixed for now). An edge without a supported curve gives a straight placeholder segment. The first and last points are the vertices themselves, so the polylines of adjacent edges meet exactly. |
-| `Polyline` | The points of one edge, from its start to its end, and whether it is a placeholder. |
-| `Wireframe` | The polylines of all distinct edges of a `StepModel` (found with `collect(EdgeCurve.class)`, so a shared edge is tessellated once). |
+| `Polyline` | The points of one edge, from its start to its end, and whether it is a placeholder; or a silhouette line of a face (`Polyline.silhouette`, with `getFace()` instead of `getEdge()`). |
+| `Silhouettes` | The silhouette lines of the faces of a model: where a face turns away from the viewer, so that its outline shows although no edge lies there (the side of a cylinder). Prepared once per model: each face with a surface, and its boundary tessellated and mapped to the surface parameters (u, v). `lines(toViewer)` takes the candidate rulings from `Surface.silhouetteRulings` and trims each by the face, with the even-odd rule on the heights v where the boundary crosses it. A piece lying on a boundary edge (a straight edge or a seam on the ruling) is left out, since the edge is drawn there. The details are in `.steering/2026-12-06-2_silhouettes.md` §3. |
+| `Wireframe` | The polylines of all distinct edges of a `StepModel` (found with `collect(EdgeCurve.class)`, so a shared edge is tessellated once), and its `Silhouettes`: `silhouettes(toViewer)` gives the silhouette lines for a direction. |
 | `ViewDirection` (enum) | `ISOMETRIC`, `POS_X`, `NEG_X`, `POS_Y`, `NEG_Y`, `POS_Z`, `NEG_Z`. Each value gives the model directions that point right and up on the screen. The six axis views use the same screen axes as the dataset's renderings in `parts/<id>/views/`. The isometric view looks from (1, 1, 1) with z up; the dataset's isometric rendering is taken along each part's bounding-box axes instead, so the two differ. |
-| `Projection` (interface) | Maps a point to pixel coordinates, with y pointing down. |
+| `Projection` (interface) | Maps a point to pixel coordinates, with y pointing down, and gives the direction toward the viewer (`toViewer()`), for which the silhouettes are found. |
 | `OrthographicProjection` | A `Projection` for a `ViewDirection`: it maps a point to view coordinates (u, v) along the view's right and up axes, then to pixels. `fit(...)` chooses the scale and center so that a set of points fills a given area. The viewer uses it. |
-| `Adjustment` | A small rigid motion of the model: a rotation about the vertical line (parallel to z) through a pivot, then a translation along x, y, z. `after(projection, pivot)` gives a `Projection` that moves each point first (a decorator). The visual check uses it to line the wireframe up with the image by hand. |
+| `Adjustment` | A small rigid motion of the model: a rotation about the vertical line (parallel to z) through a pivot, then a translation along x, y, z. `after(projection, pivot)` gives a `Projection` that moves each point first (a decorator); its `toViewer()` is the base direction turned back by the rotation. The visual check uses it to line the wireframe up with the image by hand. |
 | `CameraProjection` | A `Projection` given by a camera: a 4×4 view matrix, a 4×4 orthographic projection matrix, and an image size, as the dataset records them for each rendering. A wireframe drawn with it lies on the dataset image within one pixel. `placed(w, h)` gives the same projection for the image scaled to fit an area and centered in it. The visual check uses it. |
 
 The views of `ViewDirection` are the views along the body frame of the STEP file. The FRONT / TOP / RIGHT views of the drawing sheet (FR-2.2) need the alignment of FR-2.5, which is not implemented yet.
@@ -109,9 +110,9 @@ The views of `ViewDirection` are the views along the body frame of the STEP file
 
 | Class | Overview |
 | --- | --- |
-| `WireframePanel` | A `JPanel` that draws a `Wireframe` in one `ViewDirection`, scaled to fit. Placeholder edges are drawn dashed in orange. If a `CameraProjection` is set, it draws with that camera instead, placed as `ImagePanel` places the image. |
+| `WireframePanel` | A `JPanel` that draws a `Wireframe` in one `ViewDirection`, scaled to fit: its edges, and its silhouette lines for the projection's direction, drawn like edges. Placeholder edges are drawn dashed in orange. If a `CameraProjection` is set, it draws with that camera instead, placed as `ImagePanel` places the image. |
 | `ViewerMain` | The entry point: `java -cp target/classes ui.ViewerMain <geometry.step> [--export <dir>]`. It reads and builds the model, prints the warnings to standard error, and opens a window with one button per view. With `--export`, it writes one PNG per view instead, without opening a window. |
-| `VisualCheckMain` | A tool for the visual check: `java -cp target/classes ui.VisualCheckMain <parts-dir> <result.csv> [part-id ...]`. For each part and view, it shows the wireframe next to the dataset's rendering, and the user marks the pair pass or fail, with a comment. The image and its camera are found in `views/index.json` by the view's role (`isometric`, `positive_x`, …), and the wireframe is drawn with that camera, so both sides have the same direction, scale, and position. The wireframe is also drawn over the image, unless a check box turns this off. If the two do not quite agree, four sliders move the model (an `Adjustment`: along x, y, z, and about the vertical line through the center of its bounding box), and the motion is recorded with the result. |
+| `VisualCheckMain` | A tool for the visual check: `java -cp target/classes ui.VisualCheckMain <parts-dir> <result.csv> [part-id ...]`. For each part and view, it shows the dataset's rendering with the wireframe drawn over it, next to the rendering alone, and the user marks the pair pass or fail, with a comment. The image and its camera are found in `views/index.json` by the view's role (`isometric`, `positive_x`, …), and the wireframe is drawn with that camera, so it has the image's direction, scale, and position. After the last pair, the tool shows the totals and exits. If the two do not quite agree, four sliders move the model (an `Adjustment`: along x, y, z, and about the vertical line through the center of its bounding box), and the motion is recorded with the result. |
 | `CheckLog` | The results of the visual check, saved as CSV (`part,view,result,comment,dx_mm,dy_mm,dz_mm,rz_deg`) after every change. Files with only the first four columns (the first version) are still read. When the tool is started again with the same file, it shows the earlier results and resumes at the first pair without one. |
 | `ImagePanel` | A `JPanel` that shows an image scaled to fit, keeping its aspect ratio, optionally with a wireframe drawn over it with the image's camera. |
 
@@ -122,7 +123,7 @@ The package `dataset` has three classes: `Json`, a small JSON reader (the projec
 | Goal | Where it is applied |
 | --- | --- |
 | Inheritance (NFR-3.1) | The `step.model` hierarchy follows the EXPRESS supertypes. Shared attributes live in the abstract classes: `position` in `Conic` / `ElementarySurface`, and the control points in `BSplineCurve`. |
-| Polymorphism (NFR-3.2) | `Curve.evaluate` / `parameterOf` / `isStraight` / `isPeriodic`, `Surface.evaluate` / `normal` / `distanceTo`, `Edge.start` / `end`, `Vertex.point`, `TopologicalRepresentationItem.children`, and `Parameter.asXxx`. Callers never test the concrete type: `EdgeTessellator`, for example, handles lines, circles, and wrapped curves without knowing their classes. |
+| Polymorphism (NFR-3.2) | `Curve.evaluate` / `parameterOf` / `isStraight` / `isPeriodic`, `Surface.evaluate` / `normal` / `distanceTo` / `parameterOf` / `silhouetteRulings`, `Edge.start` / `end`, `Vertex.point`, `TopologicalRepresentationItem.children`, and `Parameter.asXxx`. Callers never test the concrete type: `EdgeTessellator`, for example, handles lines, circles, and wrapped curves without knowing their classes, and `Silhouettes` handles planes and cylinders alike. |
 | Factory | `EntityFactory` and the `EntityBuilder` registry. |
 | Composite | The topology tree, through `children()`, and `collect(type)` on top of it. |
 | Visitor | `EntityVisitor` / `accept`. |

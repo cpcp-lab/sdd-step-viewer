@@ -23,4 +23,13 @@ public class PlaneTest {
         assertEquals(4, plane.distanceTo(plane.evaluate(7, 1).add(f.getZ().scale(4))), EPS);
     }
 
+    @Test
+    public void parameterOfInvertsEvaluateAndThereIsNoSilhouette() {
+        Plane plane = new Plane(0, "", Shapes.tilted());
+        double[] uv = plane.parameterOf(plane.evaluate(3, -2));
+        assertEquals(3, uv[0], 1e-9);
+        assertEquals(-2, uv[1], 1e-9);
+        assertEquals(0, plane.period(), 0);
+        assertEquals(0, plane.silhouetteRulings(new Vec3(1, 2, 3)).length);
+    }
 }

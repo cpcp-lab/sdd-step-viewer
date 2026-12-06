@@ -9,16 +9,27 @@ import step.build.StepModel;
 import step.model.EdgeCurve;
 import step.model.ManifoldSolidBrep;
 
-/** The polylines of all edges of a model. Each edge is tessellated once, however many faces share it. */
+/**
+ * The polylines of all edges of a model, and its {@link Silhouettes}. Each edge is tessellated
+ * once, however many faces share it. The edges do not depend on the view; the silhouette lines
+ * do, and are computed for each viewing direction ({@link #silhouettes}).
+ */
 public class Wireframe {
 
     private final List<Polyline> polylines;
+    private final Silhouettes silhouettes;
 
+    /** A wireframe of the given polylines, without silhouettes. */
     public Wireframe(List<Polyline> polylines) {
-        this.polylines = Collections.unmodifiableList(new ArrayList<Polyline>(polylines));
+        this(polylines, Silhouettes.none());
     }
 
-    /** Tessellates every distinct edge of the solids of {@code model}. */
+    public Wireframe(List<Polyline> polylines, Silhouettes silhouettes) {
+        this.polylines = Collections.unmodifiableList(new ArrayList<Polyline>(polylines));
+        this.silhouettes = silhouettes;
+    }
+
+    /** Tessellates every distinct edge of the solids of {@code model}, and prepares their silhouettes. */
     public static Wireframe of(StepModel model, EdgeTessellator tessellator) {
         List<Polyline> list = new ArrayList<Polyline>();
         for (ManifoldSolidBrep solid : model.getSolids()) {
@@ -26,7 +37,12 @@ public class Wireframe {
                 list.add(tessellator.tessellate(edge));
             }
         }
-        return new Wireframe(list);
+        return new Wireframe(list, Silhouettes.of(model, tessellator));
+    }
+
+    /** Returns the silhouette lines seen from {@code toViewer}; see {@link Silhouettes#lines}. */
+    public List<Polyline> silhouettes(Vec3 toViewer) {
+        return silhouettes.lines(toViewer);
     }
 
     public List<Polyline> getPolylines() {

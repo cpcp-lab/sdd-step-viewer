@@ -10,6 +10,14 @@ import geom.Vec3;
 
 public class OrthographicProjectionTest {
 
+    @Test
+    public void toViewerIsTheViewsDirection() {
+        for (ViewDirection view : ViewDirection.values()) {
+            assertEquals(0, view.getToViewer().distance(
+                    new OrthographicProjection(view, 1, 0, 0, 0, 0).toViewer()), 1e-15);
+        }
+    }
+
     private static final double EPS = 1e-12;
 
     /**

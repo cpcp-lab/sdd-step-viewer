@@ -91,6 +91,12 @@ public class CameraProjection implements Projection {
                 Math.floor((areaHeight - h) / 2));
     }
 
+    /** Returns the camera's z axis (the third row of the view matrix), which points toward the viewer. */
+    @Override
+    public Vec3 toViewer() {
+        return new Vec3(view[2][0], view[2][1], view[2][2]).normalize();
+    }
+
     @Override
     public double[] toScreen(Vec3 p) {
         double cx = row(view[0], p);

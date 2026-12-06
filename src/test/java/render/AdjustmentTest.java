@@ -46,10 +46,25 @@ public class AdjustmentTest {
             public double[] toScreen(Vec3 p) {
                 return new double[] {p.getX(), p.getY()};
             }
+
+            @Override
+            public Vec3 toViewer() {
+                return Vec3.X;
+            }
         };
         assertSame(base, Adjustment.NONE.after(base, Vec3.ZERO));
         assertArrayEquals(new double[] {3, 0},
                 new Adjustment(2, 0, 0, 0).after(base, Vec3.ZERO).toScreen(new Vec3(1, 0, 0)), EPS);
+    }
+
+    @Test
+    public void theViewerTurnsBackByTheRotation() {
+        Projection base = new CameraProjection(new double[][] {{0, 1, 0, 0}, {0, 0, 1, 0}, {1, 0, 0, 0},
+            {0, 0, 0, 1}}, new double[][] {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}, 10, 10);
+        assertVec(Vec3.X, base.toViewer());
+        // Rotating the model by +90 degrees brings its -y side in front of a camera on +x.
+        Projection p = new Adjustment(5, 0, 0, 90).after(base, new Vec3(1, 2, 3));
+        assertVec(Vec3.Y.negate(), p.toViewer());
     }
 
     @Test

@@ -24,8 +24,9 @@ import render.ViewDirection;
 import render.Wireframe;
 
 /**
- * Draws a {@link Wireframe} in one {@link ViewDirection}, scaled to fit the panel. Edges
- * without a supported curve are drawn as dashed placeholder segments in a different color.
+ * Draws a {@link Wireframe} in one {@link ViewDirection}, scaled to fit the panel: its edges
+ * and its silhouette lines for the viewing direction. Edges without a supported curve are
+ * drawn as dashed placeholder segments in a different color.
  *
  * <p>If a camera is set ({@link #setCamera}), the panel draws with it instead, placed as
  * {@link ImagePanel} places an image of the camera's size, so that the drawing can be
@@ -120,6 +121,10 @@ public class WireframePanel extends JPanel {
             if (!polyline.isPlaceholder()) {
                 g.draw(toPath(polyline.getPoints(), projection));
             }
+        }
+        // Silhouette lines are outlines, drawn like edges.
+        for (Polyline polyline : wireframe.silhouettes(projection.toViewer())) {
+            g.draw(toPath(polyline.getPoints(), projection));
         }
         g.setColor(PLACEHOLDER_COLOR);
         g.setStroke(dashed);

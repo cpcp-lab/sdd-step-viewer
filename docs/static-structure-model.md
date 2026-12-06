@@ -30,7 +30,7 @@ StepEntity*                              id, name; getStepType()
 │   │   │   │       └── RationalBSplineCurveWithKnots
 │   │   │   └── SurfaceCurve
 │   │   │       └── SeamCurve
-│   │   ├── Surface*                     evaluate(u, v), normal(u, v), distanceTo(p)
+│   │   ├── Surface*                     evaluate(u, v), normal(u, v), distanceTo(p), parameterOf(p), silhouetteRulings(d)
 │   │   │   └── ElementarySurface*
 │   │   │       ├── Plane
 │   │   │       ├── CylindricalSurface
@@ -108,6 +108,9 @@ package "step.model" {
     + {abstract} evaluate(u : double, v : double) : Vec3
     + {abstract} normal(u : double, v : double) : Vec3
     + {abstract} distanceTo(p : Vec3) : double
+    + {abstract} parameterOf(p : Vec3) : double[]
+    + period() : double
+    + silhouetteRulings(toViewer : Vec3) : double[]
   }
   abstract class ElementarySurface
   class Plane
@@ -278,11 +281,13 @@ Because `SurfaceCurve` delegates to its 3D curve, an `EdgeCurve` treats wrapped 
 
 `Surface` defines `Vec3 evaluate(double u, double v)` and `Vec3 normal(double u, double v)`. Rendering uses them for depth display (FR-3.3), and they are needed to orient faces. `double distanceTo(Vec3 p)` returns the distance from a point to the surface; the consistency tests use it to check that the vertices of a face lie on its surface.
 
+For silhouette lines (`render.Silhouettes`), a surface also gives `double[] parameterOf(Vec3 p)`, the parameters (u, v) of a point on it (u in [0, period) if periodic); `double period()`, the period of u (0 if not periodic, 2π for a cylinder); and `double[] silhouetteRulings(Vec3 toViewer)`, the values of u whose rulings (lines of constant u) are silhouettes seen from that direction, where the normal is perpendicular to it. The default is none, which is right for a plane. A cylinder returns u = atan2(−(x · d), y · d) and u + π, or none when d is parallel to its axis. A cone will return rulings in the same way; a torus has silhouette curves rather than rulings, and will need another method.
+
 | Class | STEP entity | Attributes | Overview |
 | --- | --- | --- | --- |
 | `ElementarySurface` (abstract) | `ELEMENTARY_SURFACE` | `position: Axis2Placement3D` | Holds the local frame. |
-| `Plane` | `PLANE` | — | S(u, v) = o + u · x + v · y. Normal: z. |
-| `CylindricalSurface` | `CYLINDRICAL_SURFACE` | `radius` | S(u, v) = o + r (cos u · x + sin u · y) + v · z. |
+| `Plane` | `PLANE` | — | S(u, v) = o + u · x + v · y. Normal: z. No silhouette. |
+| `CylindricalSurface` | `CYLINDRICAL_SURFACE` | `radius` | S(u, v) = o + r (cos u · x + sin u · y) + v · z. Two silhouette rulings, except along the axis. |
 | `ConicalSurface` | `CONICAL_SURFACE` | `radius`, `semiAngle` | S(u, v) = o + (r + v tan α)(cos u · x + sin u · y) + v · z. The angle is in radians (the files declare radian as the plane-angle unit). |
 | `ToroidalSurface` | `TOROIDAL_SURFACE` | `majorRadius`, `minorRadius` | S(u, v) = o + (R + r cos v)(cos u · x + sin u · y) + r sin v · z. |
 

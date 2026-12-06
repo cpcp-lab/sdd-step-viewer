@@ -17,4 +17,27 @@ public abstract class Surface extends GeometricRepresentationItem {
 
     /** Returns the distance from {@code p} to the surface. */
     public abstract double distanceTo(Vec3 p);
+
+    /**
+     * Returns the parameters {u, v} of {@code p}, a point on the surface (for a point off the
+     * surface: of a nearby point on it). If u is periodic, it is in [0, {@link #period()}).
+     */
+    public abstract double[] parameterOf(Vec3 p);
+
+    /** Returns the period of u, or 0 if u is not periodic. */
+    public double period() {
+        return 0;
+    }
+
+    /**
+     * Returns the values of u whose rulings (the lines or curves of constant u) are silhouettes
+     * when the surface is seen from {@code toViewer}: along them the surface normal is
+     * perpendicular to the viewing direction. The default is none, which is right for a plane;
+     * a surface type whose silhouettes are not rulings of constant u also returns none.
+     *
+     * @param toViewer the direction from the surface toward the viewer (need not be unit)
+     */
+    public double[] silhouetteRulings(Vec3 toViewer) {
+        return new double[0];
+    }
 }

@@ -57,9 +57,9 @@ Development is specification-driven: the requirements and the design documents i
 
 ### NFR-1. Classic Java
 
-- NFR-1.1. Write the viewer in classic Java, around version 5 (J2SE 5.0). Generics, the enhanced `for` loop, `enum`, and annotations are allowed.
-- NFR-1.2. Do not use later language features: lambdas, streams, `var`, try-with-resources, the diamond operator, switch on `String`, records, and similar.
-- NFR-1.3. Use only APIs that were available in Java 5. For example, use `java.io` instead of `java.nio.file`, and AWT/Swing (Java 2D) for the user interface.
+- NFR-1.1. Write the viewer in a classic Java style based on J2SE 5.0. Generics, the enhanced `for` loop, `enum`, and annotations (including `@Override`) are used. Strict conformance to Java 5 is not required: the code is compiled with `javac --release 8`.
+- NFR-1.2. As a rule, avoid later language features: lambdas, streams, `var`, try-with-resources, the diamond operator, switch on `String`, records, and similar.
+- NFR-1.3. As a rule, prefer the classic APIs. For example, use `java.io` rather than `java.nio.file`, and use AWT/Swing (Java 2D) for the user interface.
 
 ### NFR-2. Conformance with the DXF drawings
 

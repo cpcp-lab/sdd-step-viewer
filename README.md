@@ -17,17 +17,32 @@ The viewer is written in classic Java (around J2SE 5.0) with AWT/Swing.
 .
 ├── README.md
 ├── docs/                  Documents
-│   ├── requirements.md      Requirements
-│   ├── static-structure.md  Classes for STEP data and their overview
-│   └── dynamic-process.md   How a STEP file is loaded into the model
-├── src/                   Source code
-│   ├── geom/                Mathematical value types (Vec3, …)
-│   └── step/
-│       ├── p21/             Part 21 syntax layer (reading STEP files)
-│       ├── model/           STEP entity classes
-│       └── build/           Conversion from records to entities
-├── tests/                 Test code
+│   ├── requirements.md            Requirements
+│   ├── static-structure.md        Classes for STEP data and their overview
+│   ├── static-structure-p21.md    Classes of step.p21 (Part 21 reader)
+│   ├── static-structure-model.md  Classes of step.model (STEP entities)
+│   └── dynamic-process.md         How a STEP file is loaded into the model
+├── pom.xml                Maven build
+├── src/
+│   ├── main/java/         Source code
+│   │   ├── geom/            Mathematical value types (Vec3, …)
+│   │   └── step/
+│   │       ├── p21/         Part 21 syntax layer (reading STEP files)
+│   │       ├── model/       STEP entity classes
+│   │       └── build/       Conversion from records to entities
+│   └── test/java/         Test code (same package structure)
 └── OrlaMechCAD-Nano/      Dataset (placed here separately)
 ```
 
-The packages under `src/` are planned in `docs/static-structure.md`.
+The packages under `src/main/java/` are planned in `docs/static-structure.md` (with the details of `step.p21` and `step.model` in `docs/static-structure-p21.md` and `docs/static-structure-model.md`).
+
+## Build and test
+
+The project is built with Maven, and it needs JDK 8 or later (the code is compiled with `--release 8`).
+
+```sh
+mvn compile   # compile
+mvn test      # run the tests (JUnit 4)
+```
+
+The dataset tests read `OrlaMechCAD-Nano/` in the project root. To use another location, run them with `mvn test -Ddataset.dir=<path>`.

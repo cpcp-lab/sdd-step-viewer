@@ -3,8 +3,8 @@ package render;
 import geom.Vec3;
 
 /**
- * The standard viewing directions. Each value gives the screen axes: {@code right} and
- * {@code up} as vectors in model coordinates. The viewer looks along
+ * The fixed viewing directions: constants of {@link ViewAxes}. Each value gives the screen
+ * axes: {@code right} and {@code up} as vectors in model coordinates. The viewer looks along
  * {@code -(right × up)}, i.e. from the side named by the value.
  *
  * <p>The six axis views use the same screen axes as the dataset's renderings of each part
@@ -23,13 +23,11 @@ public enum ViewDirection {
     NEG_Z("-Z", Vec3.X.negate(), Vec3.Y);
 
     private final String label;
-    private final Vec3 right;
-    private final Vec3 up;
+    private final ViewAxes axes;
 
     private ViewDirection(String label, Vec3 right, Vec3 up) {
         this.label = label;
-        this.right = right.normalize();
-        this.up = up.normalize();
+        this.axes = new ViewAxes(right, up);
     }
 
     /** Returns a short label for buttons, e.g. {@code +X}. */
@@ -37,18 +35,23 @@ public enum ViewDirection {
         return label;
     }
 
+    /** Returns the screen axes of this view. */
+    public ViewAxes getAxes() {
+        return axes;
+    }
+
     /** Returns the model direction that points right on the screen (unit vector). */
     public Vec3 getRight() {
-        return right;
+        return axes.getRight();
     }
 
     /** Returns the model direction that points up on the screen (unit vector). */
     public Vec3 getUp() {
-        return up;
+        return axes.getUp();
     }
 
     /** Returns the unit vector from the model toward the viewer. */
     public Vec3 getToViewer() {
-        return right.cross(up);
+        return axes.getToViewer();
     }
 }

@@ -116,6 +116,15 @@ public class Wireframe {
         return b == null ? Vec3.ZERO : b[0].add(b[1]).scale(0.5);
     }
 
+    /**
+     * Returns half the diagonal of the bounding box: the radius of a sphere about
+     * {@link #center()} that holds every point. Zero if there are no points.
+     */
+    public double radius() {
+        Vec3[] b = bounds();
+        return b == null ? 0 : b[0].distance(b[1]) / 2;
+    }
+
     /** Returns all points of all polylines. */
     public List<Vec3> allPoints() {
         List<Vec3> points = new ArrayList<Vec3>();

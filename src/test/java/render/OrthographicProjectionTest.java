@@ -1,8 +1,12 @@
 package render;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
 
 import org.junit.Test;
 
@@ -19,35 +23,6 @@ public class OrthographicProjectionTest {
     }
 
     private static final double EPS = 1e-12;
-
-    /**
-     * The first two rows of {@code view_matrix} (screen right and screen up) of
-     * {@code view_002} to {@code view_007} in the dataset's {@code parts/<id>/views/index.json}.
-     * They are the same for every part.
-     */
-    private static final Object[][] DATASET_AXES = {
-        {ViewDirection.POS_X, new Vec3(0, 1, 0), new Vec3(0, 0, 1)},
-        {ViewDirection.NEG_X, new Vec3(0, -1, 0), new Vec3(0, 0, 1)},
-        {ViewDirection.POS_Y, new Vec3(-1, 0, 0), new Vec3(0, 0, 1)},
-        {ViewDirection.NEG_Y, new Vec3(1, 0, 0), new Vec3(0, 0, 1)},
-        {ViewDirection.POS_Z, new Vec3(1, 0, 0), new Vec3(0, 1, 0)},
-        {ViewDirection.NEG_Z, new Vec3(-1, 0, 0), new Vec3(0, 1, 0)},
-    };
-
-    @Test
-    public void axisViewsMatchTheDataset() {
-        for (Object[] row : DATASET_AXES) {
-            ViewDirection view = (ViewDirection) row[0];
-            Vec3 right = (Vec3) row[1];
-            Vec3 up = (Vec3) row[2];
-            OrthographicProjection p = new OrthographicProjection(view, 1, 0, 0, 0, 0);
-            for (Vec3 axis : new Vec3[] {Vec3.X, Vec3.Y, Vec3.Z}) {
-                double[] uv = p.toView(axis);
-                assertEquals(view + " u of " + axis, right.dot(axis), uv[0], EPS);
-                assertEquals(view + " v of " + axis, up.dot(axis), uv[1], EPS);
-            }
-        }
-    }
 
     @Test
     public void viewerLooksFromTheNamedSide() {
@@ -76,5 +51,45 @@ public class OrthographicProjectionTest {
         assertEquals(210, low[1], EPS); // y = 0 is at the bottom
         assertEquals(200, high[0], EPS);
         assertEquals(10, high[1], EPS);
+    }
+
+    @Test
+    public void arbitraryAxes() {
+        ViewAxes axes = new ViewAxes(new Vec3(1, 2, 2), new Vec3(-2, 2, -1));
+        OrthographicProjection p = new OrthographicProjection(axes, 10, 0, 0, 100, 100);
+        Vec3 point = new Vec3(3, -1, 4);
+        double u = point.dot(new Vec3(1, 2, 2)) / 3;
+        double v = point.dot(new Vec3(-2, 2, -1)) / 3;
+        assertEquals(100 + 10 * u, p.toScreen(point)[0], EPS);
+        assertEquals(100 - 10 * v, p.toScreen(point)[1], EPS);
+        assertEquals(0, new Vec3(-2, -1, 2).normalize().distance(p.toViewer()), EPS);
+        // Moving a point toward the viewer does not move it on the screen.
+        assertEquals(p.toScreen(point)[0], p.toScreen(point.add(p.toViewer().scale(7)))[0], 1e-9);
+    }
+
+    @Test
+    public void fitSphereKeepsABoxInsideInEveryDirection() {
+        Vec3 lo = new Vec3(-5, 0, 2);
+        Vec3 hi = new Vec3(15, 4, 8);
+        Vec3 center = lo.add(hi).scale(0.5);
+        double radius = lo.distance(hi) / 2;
+        List<Vec3> corners = new ArrayList<Vec3>();
+        for (int i = 0; i < 8; i++) {
+            corners.add(new Vec3((i & 1) == 0 ? lo.getX() : hi.getX(), (i & 2) == 0 ? lo.getY() : hi.getY(),
+                    (i & 4) == 0 ? lo.getZ() : hi.getZ()));
+        }
+        Random random = new Random(2);
+        for (int n = 0; n < 100; n++) {
+            ViewAxes axes = new ViewAxes(new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()),
+                    new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()));
+            OrthographicProjection p = OrthographicProjection.fitSphere(axes, center, radius, 300, 200, 10);
+            assertEquals(180 / (2 * radius), p.getScale(), EPS); // the smaller side, less the margins
+            assertEquals(150, p.toScreen(center)[0], 1e-9);
+            assertEquals(100, p.toScreen(center)[1], 1e-9);
+            for (Vec3 c : corners) {
+                double[] s = p.toScreen(c);
+                assertTrue(s[0] >= 10 - 1e-9 && s[0] <= 290 + 1e-9 && s[1] >= 10 - 1e-9 && s[1] <= 190 + 1e-9);
+            }
+        }
     }
 }

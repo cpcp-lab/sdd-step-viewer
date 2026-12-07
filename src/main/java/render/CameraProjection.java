@@ -91,6 +91,15 @@ public class CameraProjection implements Projection {
                 Math.floor((areaHeight - h) / 2));
     }
 
+    /**
+     * Returns the camera's screen axes: the first two rows of the view matrix, which are the
+     * camera's x and y axes in model coordinates (made orthonormal, see {@link ViewAxes}).
+     */
+    public ViewAxes getAxes() {
+        return new ViewAxes(new Vec3(view[0][0], view[0][1], view[0][2]),
+                new Vec3(view[1][0], view[1][1], view[1][2]));
+    }
+
     /** Returns the camera's z axis (the third row of the view matrix), which points toward the viewer. */
     @Override
     public Vec3 toViewer() {

@@ -58,6 +58,13 @@ public class HiddenLines {
     }
 
     private final List<FaceDomain> faces;
+    /**
+     * Hits on the ray closer than this many tolerances are one hit (see {@link #occluders}).
+     * A hit may lie up to one tolerance outside its face, on either face of the shared edge,
+     * and a slanted ray takes more than that to pass it.
+     */
+    static final double MERGE_DISTANCE = 4;
+
     private final double tolerance;
 
     /** Prepares to classify lines against {@code faces}. */
@@ -221,10 +228,14 @@ public class HiddenLines {
     /**
      * Returns the number of faces that the ray from {@code p} toward the viewer meets. Hits
      * nearer than the tolerance are {@code p} itself, on its own faces, and do not count.
+     *
+     * <p>Hits closer to each other along the ray than {@link #MERGE_DISTANCE} times the
+     * tolerance count once: they are one crossing of the solid's boundary through an edge
+     * shared by two faces, where each face counts the hit as inside its closed boundary.</p>
      */
     int occluders(Vec3 p, Vec3 toViewer) {
         Vec3 d = toViewer.normalize();
-        int n = 0;
+        List<Double> hits = new ArrayList<Double>();
         for (FaceDomain f : faces) {
             for (double t : f.getSurface().intersect(p, d)) {
                 if (t <= tolerance) {
@@ -232,9 +243,18 @@ public class HiddenLines {
                 }
                 Vec3 q = p.add(d.scale(t));
                 if (f.near(q, tolerance) && f.contains(q, tolerance)) {
-                    n++;
+                    hits.add(t);
                 }
             }
+        }
+        Collections.sort(hits);
+        int n = 0;
+        double last = Double.NEGATIVE_INFINITY;
+        for (double t : hits) {
+            if (t - last > MERGE_DISTANCE * tolerance) {
+                n++;
+            }
+            last = t;
         }
         return n;
     }

@@ -7,12 +7,17 @@ import static org.junit.Assert.assertTrue;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
 import org.junit.Test;
 
 import geom.Vec3;
+import step.build.StepModel;
 import step.build.TestModels;
+import step.model.EdgeCurve;
 
 /** Visible and hidden pieces of the lines of the synthetic solids (task note 2026-12-07-0 §4.1). */
 public class HiddenLinesTest {
@@ -157,5 +162,84 @@ public class HiddenLinesTest {
         assertEquals(1, pieces.size());
         assertTrue(pieces.get(0).isVisible());
         assertEquals(pts, pieces.get(0).getPoints());
+    }
+
+    /** Returns a random unit vector whose components all have a size of at least {@code min}. */
+    private static Vec3 randomDirection(Random random, double min) {
+        while (true) {
+            Vec3 d = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize();
+            if (Math.abs(d.getX()) >= min && Math.abs(d.getY()) >= min && Math.abs(d.getZ()) >= min) {
+                return d;
+            }
+        }
+    }
+
+    /** Pieces with a count of 2 on a convex solid are allowed if shorter than this many tolerances. */
+    private static final double GRAZING_PIECE_TOLERANCES = 20;
+
+    @Test
+    public void convexSolidsInRandomDirections() throws IOException {
+        // A ray leaves a convex solid only once, so no point of it is behind two faces. The one
+        // exception is a ray that grazes a face near its edge: it may also meet the next face
+        // within the tolerance of its boundary (task note 2026-12-07-1 §6.2). Such pieces are
+        // short, and their count changes only their shade, never whether they are hidden.
+        Random random = new Random(3);
+        for (String fixture : new String[] {"cube.step", "cylinder.step"}) {
+            StepModel model = TestModels.fixture(fixture);
+            EdgeTessellator tess = new EdgeTessellator();
+            Wireframe w = Wireframe.of(model, tess);
+            double tolerance = new HiddenLines(FaceDomain.allOf(model, tess)).getTolerance();
+            for (int n = 0; n < 200; n++) {
+                Vec3 d = randomDirection(random, 0);
+                for (LinePiece p : w.pieces(d)) {
+                    assertTrue(fixture + " from " + d + ": " + p, p.getOccluders() == 0 || p.getOccluders() == 1
+                            || p.getOccluders() == 2 && length(p) < GRAZING_PIECE_TOLERANCES * tolerance);
+                }
+            }
+        }
+    }
+
+    private static double length(LinePiece piece) {
+        double length = 0;
+        List<Vec3> pts = piece.getPoints();
+        for (int i = 1; i < pts.size(); i++) {
+            length += pts.get(i).distance(pts.get(i - 1));
+        }
+        return length;
+    }
+
+    @Test
+    public void cubeInRandomDirectionsThatSeeThreeFaces() throws IOException {
+        // Seen with all three faces at one corner in front, 9 edges are visible and the 3 edges at
+        // the opposite corner are hidden behind one face, as in the isometric view.
+        Wireframe w = Wireframe.of(TestModels.fixture("cube.step"), new EdgeTessellator());
+        Random random = new Random(4);
+        for (int n = 0; n < 50; n++) {
+            Vec3 d = randomDirection(random, 0.1);
+            Map<EdgeCurve, List<LinePiece>> byEdge = new IdentityHashMap<EdgeCurve, List<LinePiece>>();
+            for (LinePiece p : w.pieces(d)) {
+                List<LinePiece> list = byEdge.get(p.getLine().getEdge());
+                if (list == null) {
+                    list = new ArrayList<LinePiece>();
+                    byEdge.put(p.getLine().getEdge(), list);
+                }
+                list.add(p);
+            }
+            assertEquals(12, byEdge.size());
+            int visible = 0;
+            int hidden = 0;
+            for (List<LinePiece> pieces : byEdge.values()) {
+                if (pieces.size() == 1 && pieces.get(0).getOccluders() == 0) {
+                    visible++;
+                } else {
+                    for (LinePiece p : pieces) {
+                        assertEquals("from " + d, 1, p.getOccluders());
+                    }
+                    hidden++;
+                }
+            }
+            assertEquals("from " + d, 9, visible);
+            assertEquals("from " + d, 3, hidden);
+        }
     }
 }

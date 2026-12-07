@@ -18,6 +18,8 @@ import javax.swing.JLabel;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
+import javax.swing.event.ChangeEvent;
+import javax.swing.event.ChangeListener;
 
 import render.EdgeTessellator;
 import render.ViewDirection;
@@ -34,7 +36,8 @@ import step.p21.Part21Reader;
  * </pre>
  *
  * Without options, it opens a window that shows the wireframe of the solid, with a button
- * for each {@link ViewDirection}, a check box that shows or hides the hidden lines, and one
+ * for each {@link ViewDirection} (dragging the mouse over the wireframe turns it to any
+ * direction, and a button brings back a fixed view), a check box that shows or hides the hidden lines, and one
  * that writes beside each piece of line the number of faces in front of it (both on at first). With
  * {@code --export}, it writes one PNG image per view, with the hidden lines, into the
  * directory instead, without opening a window.
@@ -99,7 +102,7 @@ public class ViewerMain {
 
                 JToolBar toolBar = new JToolBar();
                 toolBar.setFloatable(false);
-                ButtonGroup group = new ButtonGroup();
+                final ButtonGroup group = new ButtonGroup();
                 for (final ViewDirection view : ViewDirection.values()) {
                     JToggleButton button = new JToggleButton(view.getLabel());
                     button.setSelected(view == panel.getView());
@@ -112,6 +115,14 @@ public class ViewerMain {
                     group.add(button);
                     toolBar.add(button);
                 }
+                panel.addChangeListener(new ChangeListener() {
+                    @Override
+                    public void stateChanged(ChangeEvent e) {
+                        if (panel.getView() == null) {
+                            group.clearSelection();
+                        }
+                    }
+                });
                 toolBar.addSeparator();
                 final JCheckBox hidden = new JCheckBox("Hidden lines", true);
                 hidden.setMnemonic('H');

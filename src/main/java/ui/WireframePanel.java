@@ -10,11 +10,16 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import javax.swing.JPanel;
+import javax.swing.event.ChangeEvent;
+import javax.swing.event.ChangeListener;
 
 import geom.Vec3;
 import render.Adjustment;
@@ -23,11 +28,13 @@ import render.LinePiece;
 import render.OrthographicProjection;
 import render.Polyline;
 import render.Projection;
+import render.ViewAxes;
 import render.ViewDirection;
 import render.Wireframe;
 
 /**
- * Draws a {@link Wireframe} in one {@link ViewDirection}, scaled to fit the panel: its edges
+ * Draws a {@link Wireframe} in one {@link ViewDirection}, or in any
+ * direction after the user has turned the view with the mouse: its edges
  * and its silhouette lines for the viewing direction, the visible pieces thick and solid, and
  * the hidden ones thin and dashed (lighter if they are behind two faces or more). Edges
  * without a supported curve are drawn as dashed placeholder segments in a different color.
@@ -36,6 +43,12 @@ import render.Wireframe;
  * {@link ImagePanel} places an image of the camera's size, so that the drawing can be
  * compared with the image pixel by pixel. An {@link Adjustment} ({@link #setAdjustment})
  * moves the model before it is projected.</p>
+ *
+ * <p>Every view is scaled so that the bounding sphere of the solid fits the panel, so that
+ * the solid keeps its size when the view changes. Dragging the mouse turns the solid with the
+ * mouse, about the center of its bounding box ({@link ViewAxes#turned}); the view then has no
+ * {@link ViewDirection} ({@link #getView()} is {@code null}). Listeners added with {@link #addChangeListener} are
+ * told when the view is turned. Dragging does nothing while a camera is set.</p>
  */
 public class WireframePanel extends JPanel {
 
@@ -55,8 +68,12 @@ public class WireframePanel extends JPanel {
     /** Pieces shorter than this on the screen, in pixels, get no count. */
     static final double MIN_COUNTED_LENGTH = 8;
 
+    /** The rotation of a mouse drag, in radians per pixel: half a turn across 400 pixels. */
+    static final double RADIANS_PER_PIXEL = Math.PI / 400;
+
     private Wireframe wireframe = new Wireframe(Collections.<Polyline>emptyList());
     private ViewDirection view = ViewDirection.ISOMETRIC;
+    private ViewAxes axes = view.getAxes();
     private CameraProjection camera;
     private Adjustment adjustment = Adjustment.NONE;
     private boolean hiddenShown = true;
@@ -65,6 +82,53 @@ public class WireframePanel extends JPanel {
     public WireframePanel() {
         setBackground(Color.WHITE);
         setPreferredSize(new Dimension(800, 800));
+        MouseAdapter drag = new MouseAdapter() {
+            private int lastX;
+            private int lastY;
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                lastX = e.getX();
+                lastY = e.getY();
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                int dx = e.getX() - lastX;
+                int dy = e.getY() - lastY;
+                lastX = e.getX();
+                lastY = e.getY();
+                if (camera == null && (dx != 0 || dy != 0)) {
+                    turn(dx, dy);
+                }
+            }
+        };
+        addMouseListener(drag);
+        addMouseMotionListener(drag);
+    }
+
+    /** Turns the solid as a mouse drag of (dx, dy) pixels does. */
+    void turn(int dx, int dy) {
+        axes = axes.turned(dx * RADIANS_PER_PIXEL, dy * RADIANS_PER_PIXEL);
+        view = null;
+        fireStateChanged();
+        repaint();
+    }
+
+    /** Adds a listener that is told when the view is turned by the mouse. */
+    public void addChangeListener(ChangeListener l) {
+        listenerList.add(ChangeListener.class, l);
+    }
+
+    public void removeChangeListener(ChangeListener l) {
+        listenerList.remove(ChangeListener.class, l);
+    }
+
+    private void fireStateChanged() {
+        ChangeEvent event = new ChangeEvent(this);
+        for (ChangeListener l : listenerList.getListeners(ChangeListener.class)) {
+            l.stateChanged(event);
+        }
     }
 
     public void setWireframe(Wireframe wireframe) {
@@ -72,12 +136,20 @@ public class WireframePanel extends JPanel {
         repaint();
     }
 
+    /** Returns the fixed view shown, or {@code null} if the view has been turned by the mouse. */
     public ViewDirection getView() {
         return view;
     }
 
+    /** Returns the screen axes of the view shown. */
+    public ViewAxes getAxes() {
+        return axes;
+    }
+
+    /** Shows the fixed view {@code view}. */
     public void setView(ViewDirection view) {
         this.view = view;
+        this.axes = view.getAxes();
         repaint();
     }
 
@@ -115,11 +187,13 @@ public class WireframePanel extends JPanel {
         int w = getWidth() - in.left - in.right;
         int h = getHeight() - in.top - in.bottom;
         try {
-            Projection projection = camera == null
-                    ? OrthographicProjection.fit(view, wireframe.allPoints(), w, h, MARGIN)
-                    : camera.placed(w, h);
+            // Every view, fixed or turned, is scaled by the bounding sphere, so that the solid
+            // keeps its size when the view changes.
+            Projection projection = camera != null ? camera.placed(w, h)
+                    : OrthographicProjection.fitSphere(axes, wireframe.center(), wireframe.radius(), w, h, MARGIN);
+            String label = view != null ? view.getLabel() : freeLabel(axes);
             paintWireframe(g2, wireframe, adjustment.after(projection, wireframe.center()), EDGE_COLOR,
-                    view.getLabel(), hiddenShown, countsShown);
+                    label, hiddenShown, countsShown);
         } finally {
             g2.dispose();
         }
@@ -243,6 +317,18 @@ public class WireframePanel extends JPanel {
             half -= len;
         }
         return null;
+    }
+
+    /** Returns the label of a turned view, e.g. {@code Free (0.58, -0.12, 0.81)}: its direction toward the viewer. */
+    static String freeLabel(ViewAxes axes) {
+        Vec3 d = axes.getToViewer();
+        // Adding 0.0 turns -0.0 into 0.0; rounding first avoids "-0.00".
+        return String.format(Locale.ROOT, "Free (%.2f, %.2f, %.2f)", round2(d.getX()), round2(d.getY()),
+                round2(d.getZ()));
+    }
+
+    private static double round2(double x) {
+        return Math.round(x * 100) / 100.0 + 0.0;
     }
 
     /** Returns {@code c} mixed half and half with white. */

@@ -15,6 +15,7 @@ The viewer is written in classic Java (around J2SE 5.0) with AWT/Swing.
 
 ```
 .
+├── LICENSE                MIT License
 ├── README.md
 ├── docs/                  Documents
 │   ├── requirements.md            Requirements
@@ -73,3 +74,9 @@ java -cp target/classes ui.VisualCheckMain OrlaMechCAD-Nano/parts .steering/2026
 ```
 
 The wireframe is drawn with the camera that the dataset recorded for the image (`views/index.json`), so it shows the part in the same direction, at the same scale and position as the image. If the two do not quite agree, the sliders below move the wireframe along X, Y, and Z and rotate it about the vertical axis through the center of the part, and **Reset** (Alt+R) sets them back to zero; the adjustment is saved with the result, in the columns `dx_mm,dy_mm,dz_mm,rz_deg`. Without part ids, all 14 parts are listed. Each click on **Pass** or **Fail** (Alt+P / Alt+F) saves the result with its comment and moves to the next pair. After the last pair, the tool shows the totals and closes. Started again with the same CSV file, it shows the earlier results and resumes at the first pair without one.
+
+## License
+
+The source code, documents, and test files of this repository are licensed under the [MIT License](LICENSE). The STEP files in `src/test/resources/step/` are synthetic, written for the tests.
+
+The OrlaMechCAD-Nano dataset is not part of this repository, and is not covered by its license. It is licensed under [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/) by OrlaLabs: obtain it from [Hugging Face](https://huggingface.co/datasets/OrlaLabs/OrlaMechCAD-Nano), and follow its terms when you use it. Images exported from it with `--export` are adapted material of the dataset, and fall under its license.

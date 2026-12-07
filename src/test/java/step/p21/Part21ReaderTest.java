@@ -16,13 +16,13 @@ public class Part21ReaderTest {
 
     private static final double EPS = 1e-12;
 
-    /** Header of the slotted rib bracket (part_f47a1e15...), as written by Open CASCADE. */
+    /** A header in the style of Open CASCADE, with a line break inside {@code FILE_NAME}. */
     static final String HEADER =
         "ISO-10303-21;\n"
         + "HEADER;\n"
-        + "FILE_DESCRIPTION(('FreeCAD Model'),'2;1');\n"
-        + "FILE_NAME('Open CASCADE Shape Model','2026-10-17T16:08:23',('FreeCAD'),(\n"
-        + "    'FreeCAD'),'Open CASCADE STEP processor 7.6','FreeCAD','Unknown');\n"
+        + "FILE_DESCRIPTION(('STEP Viewer test'),'2;1');\n"
+        + "FILE_NAME('Open CASCADE Shape Model','2026-12-07T10:00:00',('Author'),(\n"
+        + "    'Organization'),'Open CASCADE STEP processor 7.6','Test Modeler','Unknown');\n"
         + "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\n"
         + "ENDSEC;\n";
 
@@ -37,11 +37,11 @@ public class Part21ReaderTest {
     @Test
     public void header() throws IOException {
         Header h = parse(file("")).getHeader();
-        assertEquals(Arrays.asList("FreeCAD Model"), h.getDescription());
+        assertEquals(Arrays.asList("STEP Viewer test"), h.getDescription());
         assertEquals("Open CASCADE Shape Model", h.getFileName());
-        assertEquals("2026-10-17T16:08:23", h.getTimeStamp());
+        assertEquals("2026-12-07T10:00:00", h.getTimeStamp());
         assertEquals("Open CASCADE STEP processor 7.6", h.getPreprocessorVersion());
-        assertEquals("FreeCAD", h.getOriginatingSystem());
+        assertEquals("Test Modeler", h.getOriginatingSystem());
         assertEquals(Arrays.asList("AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }"), h.getSchemaNames());
         assertEquals(Arrays.asList("FILE_DESCRIPTION", "FILE_NAME", "FILE_SCHEMA"), h.entryNames());
     }
@@ -53,17 +53,17 @@ public class Part21ReaderTest {
 
     @Test
     public void simpleInstance() throws IOException {
-        Part21File f = parse(file("#187 = CYLINDRICAL_SURFACE('',#188,7.);"));
+        Part21File f = parse(file("#21 = CYLINDRICAL_SURFACE('',#20,5.);"));
         assertEquals(1, f.size());
-        SimpleRecord r = f.get(187).asSimple();
-        assertEquals(187, r.getId());
+        SimpleRecord r = f.get(21).asSimple();
+        assertEquals(21, r.getId());
         assertEquals("CYLINDRICAL_SURFACE", r.getTypeName());
         assertEquals("CYLINDRICAL_SURFACE", r.key());
         assertEquals(3, r.paramCount());
         assertEquals("", r.param(0).asString());
-        assertEquals(188, r.param(1).asReference());
-        assertEquals(7.0, r.param(2).asDouble(), EPS);
-        assertNull(f.get(188)); // references are not resolved or checked
+        assertEquals(20, r.param(1).asReference());
+        assertEquals(5.0, r.param(2).asDouble(), EPS);
+        assertNull(f.get(20)); // references are not resolved or checked
     }
 
     @Test
@@ -87,24 +87,28 @@ public class Part21ReaderTest {
 
     @Test
     public void orientedEdgeWithDerivedAttributes() throws IOException {
-        SimpleRecord r = parse(file("#893 = ORIENTED_EDGE('',*,*,#716,.T.);")).get(893).asSimple();
+        SimpleRecord r = parse(file("#91 = ORIENTED_EDGE('',*,*,#81,.T.);")).get(91).asSimple();
         assertTrue(r.param(1).isDerived());
         assertTrue(r.param(2).isDerived());
-        assertEquals(716, r.param(3).asReference());
+        assertEquals(81, r.param(3).asReference());
         assertTrue(r.param(4).asBoolean());
     }
 
-    /** A rational B-spline curve from the slotted rib bracket, with its original line breaks. */
+    /**
+     * A rational B-spline curve: a full circle made of four quarter arcs, with line breaks
+     * inside the instance as Open CASCADE writes them.
+     */
     @Test
     public void complexInstance() throws IOException {
         String text =
-            "#830 = ( BOUNDED_CURVE() B_SPLINE_CURVE(2,(#831,#832,#833,#834,#835,#836\n"
-            + ",#837),.UNSPECIFIED.,.T.,.F.) B_SPLINE_CURVE_WITH_KNOTS((1,2,2,2,2,1),(\n"
-            + "    -2.094395102393,0.,2.094395102393,4.188790204786,6.28318530718,\n"
-            + "8.377580409573),.UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() \n"
-            + "RATIONAL_B_SPLINE_CURVE((1.,0.5,1.,0.5,1.,0.5,1.)) REPRESENTATION_ITEM(\n"
+            "#30 = ( BOUNDED_CURVE() B_SPLINE_CURVE(2,(#31,#32,#33,#34,#35,#36,#37,\n"
+            + "#38,#39),.CIRCULAR_ARC.,.T.,.F.) B_SPLINE_CURVE_WITH_KNOTS((3,2,2,2,3),(\n"
+            + "    0.,1.570796326795,3.14159265359,4.712388980385,6.28318530718),\n"
+            + ".UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() \n"
+            + "RATIONAL_B_SPLINE_CURVE((1.,0.707106781187,1.,0.707106781187,1.,\n"
+            + "0.707106781187,1.,0.707106781187,1.)) REPRESENTATION_ITEM(\n"
             + "  '') );";
-        InstanceRecord rec = parse(file(text)).get(830);
+        InstanceRecord rec = parse(file(text)).get(30);
         ComplexRecord c = rec.asComplex();
         assertEquals(Arrays.asList("BOUNDED_CURVE", "B_SPLINE_CURVE", "B_SPLINE_CURVE_WITH_KNOTS", "CURVE",
             "GEOMETRIC_REPRESENTATION_ITEM", "RATIONAL_B_SPLINE_CURVE", "REPRESENTATION_ITEM"), c.typeNames());
@@ -114,18 +118,19 @@ public class Part21ReaderTest {
         assertFalse(c.hasType("LINE"));
 
         SimpleRecord bspline = c.part("B_SPLINE_CURVE");
-        assertEquals(830, bspline.getId());
+        assertEquals(30, bspline.getId());
         assertEquals(2, bspline.param(0).asInt());
-        assertEquals(7, bspline.param(1).asList().size());
-        assertEquals(837, bspline.param(1).asList().get(6).asReference());
-        assertEquals("UNSPECIFIED", bspline.param(2).asEnum());
+        assertEquals(9, bspline.param(1).asList().size());
+        assertEquals(38, bspline.param(1).asList().get(7).asReference());
+        assertEquals("CIRCULAR_ARC", bspline.param(2).asEnum());
 
         List<Parameter> knots = c.part("B_SPLINE_CURVE_WITH_KNOTS").param(1).asList();
-        assertEquals(6, knots.size());
-        assertEquals(-2.094395102393, knots.get(0).asDouble(), EPS);
+        assertEquals(5, knots.size());
+        assertEquals(1.570796326795, knots.get(1).asDouble(), EPS);
 
         List<Parameter> weights = c.part("RATIONAL_B_SPLINE_CURVE").param(0).asList();
-        assertEquals(0.5, weights.get(1).asDouble(), EPS);
+        assertEquals(9, weights.size());
+        assertEquals(0.707106781187, weights.get(1).asDouble(), EPS);
         assertEquals(0, c.part("CURVE").paramCount());
         assertEquals("", c.part("REPRESENTATION_ITEM").param(0).asString());
     }

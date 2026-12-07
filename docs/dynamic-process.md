@@ -177,10 +177,10 @@ Phase 1 does not interpret any type name and does not follow any reference. A re
 Example: the line
 
 ```
-#187 = CYLINDRICAL_SURFACE('',#188,7.);
+#21 = CYLINDRICAL_SURFACE('',#20,5.);
 ```
 
-becomes `SimpleRecord(187, "CYLINDRICAL_SURFACE", [StringParam(""), ReferenceParam(188), NumberParam(7.0)])`.
+becomes `SimpleRecord(21, "CYLINDRICAL_SURFACE", [StringParam(""), ReferenceParam(20), NumberParam(5.0)])`. (The examples of this document are taken from the synthetic test files in `src/test/resources/step/`; this one is from `cylinder-occ.step`.)
 
 ### 2.4 States of the reader
 
@@ -432,32 +432,36 @@ Failed --> [*] : throw ModelBuildException
 - The type check is made each time the entity is returned, on the first `resolve` as well as on a cache hit. The same entity can therefore be accepted by one referrer and refused by another, whose `expected` type differs.
 - A builder returns `null` when an entity that it needs was skipped, e.g. a `SURFACE_CURVE` whose 3D curve has no builder (section 3.6). The instance then becomes **Skipped** without a warning of its own; the warning was given for the instance that has no builder.
 
-For example, in the trace of section 4, `#870 EDGE_CURVE` goes from Not visited through In progress to Built when the first of its two faces is built; when the second face resolves it, it is already Built, and the cached object is returned.
+For example, in the trace of section 4, the seam `#81 EDGE_CURVE` goes from Not visited through In progress to Built when the oriented edge `#91` resolves it; when `#93` resolves it again, it is already Built, and the cached object is returned.
 
 ## 4. Example trace
 
-The following trace follows one cylindrical face of the slotted rib bracket (`part_f47a1e15…`) as it is resolved from the shell. Indentation shows the recursion of `resolve`.
+The following trace follows the cylindrical face `#96` of `cylinder-occ.step`, a cylinder of radius 5 and height 10 written in the style of Open CASCADE (`src/test/resources/step/`). The shell lists the bottom face `#85`, the top face `#89`, and then this face, so the two circular edges and their vertices are already built when it is reached. Indentation shows the recursion of `resolve`.
 
 ```
-resolve(#890 ADVANCED_FACE)
-  resolve(#891 FACE_BOUND)
-    resolve(#892 EDGE_LOOP)
-      resolve(#893 ORIENTED_EDGE)                  params 1, 2 are '*' → ignored
-        resolve(#716 EDGE_CURVE)
-          resolve(#171 VERTEX_POINT) → resolve(#172 CARTESIAN_POINT)
-          resolve(#717 VERTEX_POINT) → resolve(#718 CARTESIAN_POINT)
-          resolve(#719 SURFACE_CURVE)              pcurves #724, #731 not followed
-            resolve(#720 LINE)
-              resolve(#721 CARTESIAN_POINT)
-              resolve(#722 VECTOR) → resolve(#723 DIRECTION)
-      resolve(#894 ORIENTED_EDGE) → … #895 EDGE_CURVE (CIRCLE #897) …
-      resolve(#920 ORIENTED_EDGE)
-        resolve(#870 EDGE_CURVE) → cache hit if the neighboring face was built first
-      resolve(#921 ORIENTED_EDGE) → … #170 EDGE_CURVE (CIRCLE #174) …
-  resolve(#187 CYLINDRICAL_SURFACE)
-    resolve(#188 AXIS2_PLACEMENT_3D)
-      resolve(#189 CARTESIAN_POINT), resolve(#190 DIRECTION), resolve(#191 DIRECTION)
+resolve(#96 ADVANCED_FACE)
+  resolve(#95 FACE_BOUND)
+    resolve(#94 EDGE_LOOP)
+      resolve(#90 ORIENTED_EDGE)                 params 1, 2 are '*' → ignored
+        resolve(#44 EDGE_CURVE)                  cache hit: built with the bottom face #85
+      resolve(#91 ORIENTED_EDGE)
+        resolve(#81 EDGE_CURVE)
+          resolve(#23 VERTEX_POINT)              cache hit (bottom face)
+          resolve(#25 VERTEX_POINT)              cache hit (top face)
+          resolve(#80 SEAM_CURVE)                pcurves #73, #79 not followed
+            resolve(#67 LINE)
+              resolve(#64 CARTESIAN_POINT)
+              resolve(#66 VECTOR) → resolve(#65 DIRECTION)
+      resolve(#92 ORIENTED_EDGE)
+        resolve(#63 EDGE_CURVE)                  cache hit: built with the top face #89
+      resolve(#93 ORIENTED_EDGE)
+        resolve(#81 EDGE_CURVE)                  cache hit: the seam, built for #91 above
+  resolve(#21 CYLINDRICAL_SURFACE)
+    resolve(#20 AXIS2_PLACEMENT_3D)
+      resolve(#17 CARTESIAN_POINT), resolve(#18 DIRECTION), resolve(#19 DIRECTION)
 ```
+
+The seam `#81` is used twice by the same loop, once in each direction, and becomes one `EdgeCurve` object. The cylindrical surface `#21` is referred to by the pcurves of the three edges as well, but it is first built here, since pcurves are not followed.
 
 The `AdvancedFace` is built only after all its bounds and its surface have been built. Within each branch, the leaves (points and directions) are built first.
 

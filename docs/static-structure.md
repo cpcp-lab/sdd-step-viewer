@@ -78,7 +78,7 @@ When an instance is skipped, `resolve` returns `null`. Where that is allowed dep
 - **List elements** (faces of a shell, bounds of a face, edges of a loop) are resolved with `resolveList`, and skipped elements are left out.
 - **Any other reference** (e.g. the point of a vertex, or the placement of a circle) is resolved with `require`. If it is skipped, building stops with `ModelBuildException`.
 
-The warning for a skipped instance is recorded once, by `SkipPolicy`, when the instance is first reached. For example, a file with one unsupported `ELLIPSE` gives exactly one warning, however many references lead to it.
+The warning for a skipped instance is recorded once, by `ModelBuilder` as `SkipPolicy.warns` decides, when the instance is first reached. For example, a file with one unsupported `ELLIPSE` gives exactly one warning, however many references lead to it.
 
 ### 5.3 Complex instances
 

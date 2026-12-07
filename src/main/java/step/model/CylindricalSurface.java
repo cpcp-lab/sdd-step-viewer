@@ -78,6 +78,40 @@ public class CylindricalSurface extends ElementarySurface {
         return new double[] {Math.min(u, w), Math.max(u, w)};
     }
 
+    /**
+     * Returns the points where the line meets the cylinder: the roots of a quadratic, none,
+     * one (a tangent line), or two. A line parallel to the axis (sine of the angle below
+     * 1e-12) meets it nowhere, even if it lies on the cylinder.
+     */
+    @Override
+    public double[] intersect(Vec3 origin, Vec3 direction) {
+        Frame3 f = frame();
+        Vec3 p = origin.sub(f.getOrigin());
+        double px = p.dot(f.getX());
+        double py = p.dot(f.getY());
+        double dx = direction.dot(f.getX());
+        double dy = direction.dot(f.getY());
+        double a = dx * dx + dy * dy;
+        if (a <= 1e-24 * direction.dot(direction)) {
+            return new double[0];
+        }
+        // a t^2 + 2 b t + c = 0
+        double b = px * dx + py * dy;
+        double c = px * px + py * py - radius * radius;
+        double disc = b * b - a * c;
+        if (disc < 0) {
+            return new double[0];
+        }
+        if (disc == 0) {
+            return new double[] {-b / a};
+        }
+        // The stable form: q has no cancellation, and the other root is c / q.
+        double q = b >= 0 ? -(b + Math.sqrt(disc)) : -(b - Math.sqrt(disc));
+        double t1 = q / a;
+        double t2 = c / q;
+        return t1 < t2 ? new double[] {t1, t2} : new double[] {t2, t1};
+    }
+
     @Override
     public String getStepType() {
         return "CYLINDRICAL_SURFACE";

@@ -4,10 +4,8 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
+import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
@@ -18,26 +16,28 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JSlider;
+import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
+import javax.swing.JToolBar;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
 
+import dataset.SourceContext;
 import dataset.ViewIndex;
-import geom.Vec3;
-import render.Adjustment;
 import dataset.ViewRecord;
+import render.Adjustment;
 import render.CameraProjection;
 import render.EdgeTessellator;
 import render.ViewDirection;
@@ -47,20 +47,19 @@ import step.build.StepModel;
 import step.p21.Part21Reader;
 
 /**
- * A tool for the visual check of task note {@code 2026-12-06-1_basics.md} §4.5. Usage:
+ * A tool for the visual checks of the task notes ({@code 2026-12-06-1_basics.md} §4.5, and the later stages). Usage:
  *
  * <pre>
  * java -cp target/classes ui.VisualCheckMain &lt;parts-dir&gt; &lt;result.csv&gt; [part-id ...]
  * </pre>
  *
- * For each part and each {@link ViewDirection}, it shows the dataset's rendering of the view
- * with the viewer's wireframe drawn over it in red on the left, and the rendering alone on
- * the right. The image and the camera that made it are taken from
- * {@code parts/<id>/views/index.json} (see {@link ViewIndex}); the wireframe is drawn with
- * that camera, so the two can be compared pixel by pixel. If the two do not quite agree, sliders move the
- * model (along x, y, z, and by a rotation about the vertical line through the center of its
- * bounding box) until they do; the motion is recorded with the result, as a measure of the
- * error. The user marks each pair as pass or fail, with an optional comment. Every result is saved to the
+ * For each part and each {@link ViewDirection}, it shows the viewer's wireframe on the left
+ * (visible lines thick and solid, hidden lines thin and dashed), drawn with the camera of the
+ * dataset's rendering of the view, taken from {@code parts/<id>/views/index.json} (see
+ * {@link ViewIndex}). On the right, a tool bar chooses the reference: the dataset's rendering
+ * of any of the seven views, or the part's drawing sheet ({@link SourceContext}). Each page
+ * starts with the rendering of its own view, whose button is in bold. A check box writes
+ * beside each piece of line the number of faces in front of it (on by default). The user marks each pair as pass or fail, with an optional comment. Every result is saved to the
  * CSV file at once (see {@link CheckLog}); when the tool is started again with the same
  * file, it shows the earlier results and starts at the first pair without one. After the
  * result of the last pair, it shows a summary and closes.
@@ -85,13 +84,6 @@ public class VisualCheckMain {
     private static final Color PASS_COLOR = new Color(30, 140, 60);
     private static final Color FAIL_COLOR = new Color(200, 40, 40);
 
-    /** Slider steps on each side of zero. */
-    static final int SLIDER_STEPS = 1000;
-    /** The rotation per slider step, in degrees: the sliders cover ±10°. */
-    static final double ROTATION_STEP = 0.01;
-    /** The translation per slider step is about this fraction of the part's size: ±5 % or so. */
-    static final double TRANSLATION_FRACTION = 5e-5;
-
     private final File partsDir;
     private final File resultFile;
     private final List<String> parts;
@@ -101,27 +93,26 @@ public class VisualCheckMain {
     /** The view index of each part; a part whose index cannot be read maps to {@code null}. */
     private final Map<String, ViewIndex> indexes = new HashMap<String, ViewIndex>();
     private final Map<String, String> indexErrors = new HashMap<String, String>();
+    /** The drawing sheet of each part, or {@code null} if it cannot be read; see {@link #sheetErrors}. */
+    private final Map<String, BufferedImage> sheets = new HashMap<String, BufferedImage>();
+    private final Map<String, String> sheetErrors = new HashMap<String, String>();
 
     private int page;
     /** Whether a page is on screen, so that the comment field belongs to {@link #page}. */
     private boolean pageShown;
 
-    /** The dataset image with the wireframe over it. */
-    private final ImagePanel imagePanel = new ImagePanel();
-    /** The dataset image alone. */
-    private final ImagePanel plainPanel = new ImagePanel();
+    /** The viewer's wireframe, drawn with the dataset's camera of the view. */
+    private final WireframePanel wirePanel = new WireframePanel();
+    /** The reference: a dataset rendering, or the drawing sheet. */
+    private final ImagePanel referencePanel = new ImagePanel();
+    /** The tool bar buttons that choose the reference: one per view, and the drawing sheet. */
+    private final Map<ViewDirection, JToggleButton> viewButtons = new HashMap<ViewDirection, JToggleButton>();
+    private final JToggleButton sheetButton = new JToggleButton("Drawing sheet");
     private final JLabel title = new JLabel();
     private final JLabel note = new JLabel(" ");
     private final JLabel current = new JLabel();
     private final JLabel progress = new JLabel();
     private final JTextField comment = new JTextField(40);
-    /** Sliders for dx, dy, dz (in translation steps) and rz (in rotation steps). */
-    private final JSlider[] sliders = new JSlider[4];
-    private final JLabel[] sliderValues = new JLabel[4];
-    /** The translation per slider step of the current part, in model units. */
-    private double translationStep = 0.01;
-    /** Whether the sliders are being set by the program, so that their events are ignored. */
-    private boolean settingSliders;
     private JFrame frame;
 
     VisualCheckMain(File partsDir, File resultFile, List<String> parts, CheckLog log) {
@@ -185,12 +176,49 @@ public class VisualCheckMain {
     /** Builds the window without showing it. */
     JFrame buildFrame() {
         JPanel views = new JPanel(new GridLayout(1, 2, 8, 0));
-        imagePanel.setPreferredSize(new Dimension(620, 620));
-        plainPanel.setPreferredSize(new Dimension(620, 620));
-        imagePanel.setBorder(BorderFactory.createTitledBorder("Dataset rendering with the viewer's wireframe (red)"));
-        plainPanel.setBorder(BorderFactory.createTitledBorder("Dataset rendering only"));
-        views.add(imagePanel);
-        views.add(plainPanel);
+        wirePanel.setPreferredSize(new Dimension(620, 620));
+        referencePanel.setPreferredSize(new Dimension(620, 620));
+        wirePanel.setBorder(BorderFactory.createTitledBorder("Viewer's wireframe (with the dataset's camera)"));
+        views.add(wirePanel);
+        JToolBar choice = new JToolBar();
+        choice.setFloatable(false);
+        ButtonGroup references = new ButtonGroup();
+        for (final ViewDirection v : ViewDirection.values()) {
+            JToggleButton b = new JToggleButton(v.getLabel());
+            b.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    showReference(v);
+                }
+            });
+            references.add(b);
+            viewButtons.put(v, b);
+            choice.add(b);
+        }
+        choice.addSeparator();
+        sheetButton.setMnemonic(KeyEvent.VK_D);
+        sheetButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                showReference(null);
+            }
+        });
+        references.add(sheetButton);
+        choice.add(sheetButton);
+        JButton fullSize = new JButton("Sheet at full size");
+        fullSize.setMnemonic(KeyEvent.VK_S);
+        fullSize.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openSheet();
+            }
+        });
+        choice.add(fullSize);
+        JPanel right = new JPanel(new BorderLayout());
+        right.add(choice, BorderLayout.NORTH);
+        right.add(referencePanel, BorderLayout.CENTER);
+        right.setBorder(BorderFactory.createTitledBorder("Reference"));
+        views.add(right);
 
         JPanel top = new JPanel(new GridLayout(2, 1));
         top.add(title);
@@ -239,6 +267,16 @@ public class VisualCheckMain {
         buttons.add(new JLabel("Comment:"));
         buttons.add(comment);
         buttons.add(next);
+        final JCheckBox counts = new JCheckBox("Occluder counts", true);
+        counts.setMnemonic(KeyEvent.VK_O);
+        counts.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                wirePanel.setCountsShown(counts.isSelected());
+            }
+        });
+        wirePanel.setCountsShown(true);
+        buttons.add(counts);
         JPanel statusLine = new JPanel(new FlowLayout(FlowLayout.LEFT));
         statusLine.add(current);
         JPanel progressLine = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -247,7 +285,6 @@ public class VisualCheckMain {
         status.add(statusLine);
         status.add(progressLine);
         JPanel bottom = new JPanel(new BorderLayout());
-        bottom.add(adjustmentPanel(), BorderLayout.NORTH);
         bottom.add(buttons, BorderLayout.CENTER);
         bottom.add(status, BorderLayout.SOUTH);
 
@@ -258,111 +295,6 @@ public class VisualCheckMain {
         frame.getContentPane().add(bottom, BorderLayout.SOUTH);
         frame.pack();
         return frame;
-    }
-
-    /** The four sliders, in two rows of two, and a button to set them back to zero. */
-    private JPanel adjustmentPanel() {
-        String[] names = {"Move X", "Move Y", "Move Z", "Rotate Z"};
-        JPanel panel = new JPanel(new GridBagLayout());
-        panel.setBorder(BorderFactory.createTitledBorder(
-                "Adjustment of the wireframe (rotation about the vertical axis through the center of the part)"));
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(0, 4, 0, 4);
-        ChangeListener listener = new ChangeListener() {
-            @Override
-            public void stateChanged(ChangeEvent e) {
-                if (!settingSliders) {
-                    showAdjustment();
-                }
-            }
-        };
-        for (int i = 0; i < 4; i++) {
-            sliders[i] = new JSlider(-SLIDER_STEPS, SLIDER_STEPS, 0);
-            sliders[i].addChangeListener(listener);
-            sliderValues[i] = new JLabel();
-            sliderValues[i].setPreferredSize(new Dimension(110, 16));
-            c.gridy = i / 2;
-            c.gridx = (i % 2) * 3;
-            c.weightx = 0;
-            c.fill = GridBagConstraints.NONE;
-            panel.add(new JLabel(names[i]), c);
-            c.gridx++;
-            c.weightx = 1;
-            c.fill = GridBagConstraints.HORIZONTAL;
-            panel.add(sliders[i], c);
-            c.gridx++;
-            c.weightx = 0;
-            c.fill = GridBagConstraints.NONE;
-            panel.add(sliderValues[i], c);
-        }
-        JButton reset = new JButton("Reset");
-        reset.setMnemonic(KeyEvent.VK_R);
-        reset.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                setSliders(Adjustment.NONE);
-            }
-        });
-        c.gridx = 6;
-        c.gridy = 0;
-        c.gridheight = 2;
-        panel.add(reset, c);
-        return panel;
-    }
-
-    /** The adjustment that the sliders show. */
-    Adjustment currentAdjustment() {
-        return new Adjustment(round(sliders[0].getValue() * translationStep),
-                round(sliders[1].getValue() * translationStep), round(sliders[2].getValue() * translationStep),
-                round(sliders[3].getValue() * ROTATION_STEP));
-    }
-
-    /** Rounds away the binary noise of step × count, e.g. 0.30000000000000004. */
-    private static double round(double v) {
-        return Math.round(v * 1e9) / 1e9;
-    }
-
-    /** Sets the sliders to {@code a}, as far as their range allows, and shows it. */
-    void setSliders(Adjustment a) {
-        settingSliders = true;
-        try {
-            sliders[0].setValue((int) Math.round(a.getDx() / translationStep));
-            sliders[1].setValue((int) Math.round(a.getDy() / translationStep));
-            sliders[2].setValue((int) Math.round(a.getDz() / translationStep));
-            sliders[3].setValue((int) Math.round(a.getRzDegrees() / ROTATION_STEP));
-        } finally {
-            settingSliders = false;
-        }
-        showAdjustment();
-    }
-
-    /** Shows the sliders' adjustment in their labels and in both panels. */
-    private void showAdjustment() {
-        Adjustment a = currentAdjustment();
-        int decimals = Math.max(0, (int) -Math.floor(Math.log10(translationStep)));
-        String mm = "%+." + decimals + "f mm";
-        sliderValues[0].setText(String.format(Locale.ROOT, mm, a.getDx()));
-        sliderValues[1].setText(String.format(Locale.ROOT, mm, a.getDy()));
-        sliderValues[2].setText(String.format(Locale.ROOT, mm, a.getDz()));
-        sliderValues[3].setText(String.format(Locale.ROOT, "%+.2f deg", a.getRzDegrees()));
-        imagePanel.setAdjustment(a);
-    }
-
-    /** Returns 1, 2, or 5 times a power of ten, close to {@code raw}. */
-    static double niceStep(double raw) {
-        if (!(raw > 0) || Double.isInfinite(raw)) {
-            return 0.01;
-        }
-        double p = Math.pow(10, Math.floor(Math.log10(raw)));
-        double m = raw / p;
-        return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
-    }
-
-    /** Sets the translation step for a part, from the size of its bounding box. */
-    private void setTranslationStep(Wireframe w) {
-        Vec3[] b = w.bounds();
-        double size = b == null ? 0 : b[1].sub(b[0]).length();
-        translationStep = niceStep(size * TRANSLATION_FRACTION);
     }
 
     private int firstUnchecked() {
@@ -387,30 +319,26 @@ public class VisualCheckMain {
         int perPart = ViewDirection.values().length;
 
         Wireframe w = wireframe(part);
-        setTranslationStep(w);
         ViewRecord record = record(part, view);
         CameraProjection camera = record == null ? null : camera(record);
-        String imageName;
-        if (record != null) {
-            File image = new File(new File(partsDir, part), record.getPngPath());
-            imageName = record.getPngPath();
-            BufferedImage picture = readImage(image);
-            imagePanel.setImage(picture, "cannot read " + image);
-            plainPanel.setImage(picture, "cannot read " + image);
-            imagePanel.setOverlay(wireframe(part), camera);
-        } else {
-            imageName = "none";
-            imagePanel.setImage(null, "no dataset image: " + indexErrors.get(part));
-            plainPanel.setImage(null, "no dataset image: " + indexErrors.get(part));
-            imagePanel.setOverlay(null, null);
+        String imageName = record == null ? "none" : record.getPngPath();
+        wirePanel.setWireframe(w);
+        wirePanel.setView(view);
+        wirePanel.setCamera(camera);
+        // The reference starts with the rendering of this page's view, whose button is in bold.
+        for (Map.Entry<ViewDirection, JToggleButton> e : viewButtons.entrySet()) {
+            JToggleButton b = e.getValue();
+            b.setFont(b.getFont().deriveFont(e.getKey() == view ? Font.BOLD : Font.PLAIN));
         }
+        viewButtons.get(view).setSelected(true);
+        showReference(view);
 
         title.setText("<html><b>" + part + "</b> (part " + (p / perPart + 1) + " of " + parts.size() + ")"
                 + " &nbsp; view <b>" + view.getLabel() + "</b> (" + (p % perPart + 1) + " of " + perPart + ")"
                 + " &nbsp; dataset image: " + imageName + "</html>");
         String hint = summaries.get(part);
         if (camera == null) {
-            hint += " No wireframe: the dataset's camera is not known.";
+            hint += " The dataset's camera is not known: the wireframe is drawn in the viewer's own view.";
         } else if ("obb_axes".equals(record.getViewDirectionFrame())) {
             hint += " Drawn with the dataset's camera, which looks along the bounding box's axes.";
         } else {
@@ -420,7 +348,6 @@ public class VisualCheckMain {
 
         CheckLog.Entry entry = log.get(part, view.name());
         comment.setText(entry == null ? "" : entry.getComment());
-        setSliders(entry == null ? Adjustment.NONE : entry.getAdjustment());
         showStatus(entry);
     }
 
@@ -455,7 +382,9 @@ public class VisualCheckMain {
     private void record(String result) {
         String part = partOf(page);
         String view = viewOf(page).name();
-        log.put(part, view, result, comment.getText().trim(), currentAdjustment());
+        CheckLog.Entry old = log.get(part, view);
+        // An adjustment recorded by an earlier version of the tool is kept.
+        log.put(part, view, result, comment.getText().trim(), old == null ? Adjustment.NONE : old.getAdjustment());
         if (save()) {
             if (page + 1 < pageCount()) {
                 go(page + 1);
@@ -473,10 +402,7 @@ public class VisualCheckMain {
         }
     }
 
-    /**
-     * If the current page has a result and its comment or adjustment was changed, saves the
-     * change, keeping the result.
-     */
+    /** If the current page has a result and its comment was changed, saves the change, keeping the result. */
     private void keepEdits() {
         if (!pageShown) {
             return;
@@ -485,9 +411,8 @@ public class VisualCheckMain {
         String view = viewOf(page).name();
         CheckLog.Entry entry = log.get(part, view);
         String text = comment.getText().trim();
-        Adjustment a = currentAdjustment();
-        if (entry != null && !(entry.getComment().equals(text) && entry.getAdjustment().equals(a))) {
-            log.put(part, view, entry.getResult(), text, a);
+        if (entry != null && !entry.getComment().equals(text)) {
+            log.put(part, view, entry.getResult(), text, entry.getAdjustment());
             save();
         }
     }
@@ -544,6 +469,67 @@ public class VisualCheckMain {
             indexErrors.put(part, "no view with the role " + VIEW_ROLE.get(view));
         }
         return r;
+    }
+
+    /**
+     * Shows on the right the dataset's rendering of {@code view} for the part on screen, or its
+     * drawing sheet if {@code view} is {@code null}.
+     */
+    private void showReference(ViewDirection view) {
+        if (!pageShown) {
+            return;
+        }
+        String part = partOf(page);
+        if (view == null) {
+            referencePanel.setImage(sheet(part), sheetErrors.get(part));
+            return;
+        }
+        ViewRecord r = record(part, view);
+        if (r == null) {
+            referencePanel.setImage(null, "no dataset image: " + indexErrors.get(part));
+        } else {
+            File image = new File(new File(partsDir, part), r.getPngPath());
+            referencePanel.setImage(readImage(image), "cannot read " + image);
+        }
+    }
+
+    /** Opens the drawing sheet of the page on screen at full size, in a window of its own. */
+    private void openSheet() {
+        if (!pageShown) {
+            return;
+        }
+        String part = partOf(page);
+        BufferedImage sheet = sheet(part);
+        if (sheet == null) {
+            JOptionPane.showMessageDialog(frame, sheetErrors.get(part), "Drawing sheet", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        JFrame window = new JFrame("Drawing sheet of " + part);
+        window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        window.getContentPane().add(new JScrollPane(new JLabel(new ImageIcon(sheet))));
+        window.setSize(1200, 900);
+        window.setLocationRelativeTo(frame);
+        window.setVisible(true);
+    }
+
+    /** Returns the drawing sheet of {@code part}, read once, or {@code null}. */
+    private BufferedImage sheet(String part) {
+        if (!sheets.containsKey(part)) {
+            BufferedImage sheet = null;
+            try {
+                File file = SourceContext.load(new File(partsDir, part)).sheetImage(partsDir);
+                if (file == null) {
+                    sheetErrors.put(part, "no drawing is given for " + part);
+                } else {
+                    sheet = readImage(file);
+                    sheetErrors.put(part, "cannot read " + file);
+                }
+            } catch (IOException e) {
+                sheetErrors.put(part, "cannot read the source context: " + e.getMessage());
+            }
+            sheets.put(part, sheet);
+        }
+        return sheets.get(part);
     }
 
     private static CameraProjection camera(ViewRecord r) {

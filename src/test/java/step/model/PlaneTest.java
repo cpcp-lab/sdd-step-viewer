@@ -32,4 +32,21 @@ public class PlaneTest {
         assertEquals(0, plane.period(), 0);
         assertEquals(0, plane.silhouetteRulings(new Vec3(1, 2, 3)).length);
     }
+
+    @Test
+    public void intersectALine() {
+        Axis2Placement3D position = Shapes.tilted();
+        Frame3 f = position.toFrame();
+        Plane plane = new Plane(0, "", position);
+        Vec3 origin = plane.evaluate(2, 1).add(f.getZ().scale(-5)).add(f.getX());
+        Vec3 direction = f.getZ().scale(2).add(f.getX().scale(-1));
+        double[] t = plane.intersect(origin, direction);
+        assertEquals(1, t.length);
+        assertEquals(2.5, t[0], EPS);
+        assertEquals(0, plane.distanceTo(origin.add(direction.scale(t[0]))), 1e-9);
+        // The other way: a negative parameter.
+        assertEquals(-2.5, plane.intersect(origin, direction.negate())[0], EPS);
+        // Parallel to the plane: no point.
+        assertEquals(0, plane.intersect(origin, f.getX().add(f.getY())).length);
+    }
 }

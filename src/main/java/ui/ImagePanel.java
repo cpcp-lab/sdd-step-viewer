@@ -9,26 +9,18 @@ import java.awt.image.BufferedImage;
 
 import javax.swing.JPanel;
 
-import render.Adjustment;
-import render.CameraProjection;
-import render.Wireframe;
-
 /**
  * Shows an image scaled to fit the panel (inside its border), keeping its aspect ratio and
- * centered, or a message if there is none. A wireframe can be drawn over the image, with
- * the camera that made the image.
+ * centered, or a message if there is none. The placement is the same as
+ * {@code CameraProjection.placed}, so that a wireframe drawn with the image's camera in a
+ * panel of the same size lies where the image would.
  */
 public class ImagePanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
-    static final Color OVERLAY_COLOR = new Color(230, 0, 0);
-
     private BufferedImage image;
     private String message = "";
-    private Wireframe overlay;
-    private CameraProjection overlayCamera;
-    private Adjustment adjustment = Adjustment.NONE;
 
     public ImagePanel() {
         setBackground(Color.WHITE);
@@ -38,22 +30,6 @@ public class ImagePanel extends JPanel {
     public void setImage(BufferedImage image, String message) {
         this.image = image;
         this.message = message == null ? "" : message;
-        repaint();
-    }
-
-    /**
-     * Draws {@code wireframe} over the image with {@code camera}, whose image size should be
-     * the image's; {@code null} for either removes the overlay.
-     */
-    public void setOverlay(Wireframe wireframe, CameraProjection camera) {
-        this.overlay = wireframe;
-        this.overlayCamera = camera;
-        repaint();
-    }
-
-    /** Moves the overlaid model by {@code adjustment} (about the center of its bounding box). */
-    public void setAdjustment(Adjustment adjustment) {
-        this.adjustment = adjustment;
         repaint();
     }
 
@@ -71,15 +47,11 @@ public class ImagePanel extends JPanel {
                 return;
             }
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            // The same placement as CameraProjection.placed, so that an overlay lies on the image.
+            // The same placement as CameraProjection.placed.
             double scale = Math.min((double) width / image.getWidth(), (double) height / image.getHeight());
             int w = (int) Math.round(image.getWidth() * scale);
             int h = (int) Math.round(image.getHeight() * scale);
             g2.drawImage(image, (width - w) / 2, (height - h) / 2, w, h, null);
-            if (overlay != null && overlayCamera != null) {
-                WireframePanel.paintWireframe(g2, overlay,
-                        adjustment.after(overlayCamera.placed(width, height), overlay.center()), OVERLAY_COLOR, null);
-            }
         } finally {
             g2.dispose();
         }

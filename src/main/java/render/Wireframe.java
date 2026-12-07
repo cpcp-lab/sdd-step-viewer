@@ -10,26 +10,36 @@ import step.model.EdgeCurve;
 import step.model.ManifoldSolidBrep;
 
 /**
- * The polylines of all edges of a model, and its {@link Silhouettes}. Each edge is tessellated
- * once, however many faces share it. The edges do not depend on the view; the silhouette lines
- * do, and are computed for each viewing direction ({@link #silhouettes}).
+ * The polylines of all edges of a model, its {@link Silhouettes}, and its {@link HiddenLines}.
+ * Each edge is tessellated once, however many faces share it. The edges do not depend on the
+ * view; the silhouette lines and the hidden parts of the lines do, and are computed for each
+ * viewing direction ({@link #silhouettes}, {@link #pieces}).
  */
 public class Wireframe {
 
     private final List<Polyline> polylines;
     private final Silhouettes silhouettes;
+    private final HiddenLines hiddenLines;
 
-    /** A wireframe of the given polylines, without silhouettes. */
+    /** The direction of the last call of {@link #pieces}, and its result. */
+    private Vec3 lastDirection;
+    private List<LinePiece> lastPieces;
+
+    /** A wireframe of the given polylines, without silhouettes or hidden lines. */
     public Wireframe(List<Polyline> polylines) {
-        this(polylines, Silhouettes.none());
+        this(polylines, Silhouettes.none(), HiddenLines.none());
     }
 
-    public Wireframe(List<Polyline> polylines, Silhouettes silhouettes) {
+    public Wireframe(List<Polyline> polylines, Silhouettes silhouettes, HiddenLines hiddenLines) {
         this.polylines = Collections.unmodifiableList(new ArrayList<Polyline>(polylines));
         this.silhouettes = silhouettes;
+        this.hiddenLines = hiddenLines;
     }
 
-    /** Tessellates every distinct edge of the solids of {@code model}, and prepares their silhouettes. */
+    /**
+     * Tessellates every distinct edge of the solids of {@code model}, and prepares their
+     * silhouettes and hidden lines.
+     */
     public static Wireframe of(StepModel model, EdgeTessellator tessellator) {
         List<Polyline> list = new ArrayList<Polyline>();
         for (ManifoldSolidBrep solid : model.getSolids()) {
@@ -37,12 +47,34 @@ public class Wireframe {
                 list.add(tessellator.tessellate(edge));
             }
         }
-        return new Wireframe(list, Silhouettes.of(model, tessellator));
+        List<FaceDomain> faces = FaceDomain.allOf(model, tessellator);
+        return new Wireframe(list, new Silhouettes(faces), new HiddenLines(faces));
     }
 
     /** Returns the silhouette lines seen from {@code toViewer}; see {@link Silhouettes#lines}. */
     public List<Polyline> silhouettes(Vec3 toViewer) {
         return silhouettes.lines(toViewer);
+    }
+
+    /**
+     * Returns the edges (except placeholders) and the silhouette lines seen from
+     * {@code toViewer}, split into visible and hidden pieces; see {@link HiddenLines#classify}.
+     * The result for the last direction is kept, so that drawing the same view again does not
+     * compute it again.
+     */
+    public synchronized List<LinePiece> pieces(Vec3 toViewer) {
+        if (!toViewer.equals(lastDirection)) {
+            List<Polyline> lines = new ArrayList<Polyline>();
+            for (Polyline p : polylines) {
+                if (!p.isPlaceholder()) {
+                    lines.add(p);
+                }
+            }
+            lines.addAll(silhouettes(toViewer));
+            lastPieces = Collections.unmodifiableList(hiddenLines.classify(lines, toViewer));
+            lastDirection = toViewer;
+        }
+        return lastPieces;
     }
 
     public List<Polyline> getPolylines() {

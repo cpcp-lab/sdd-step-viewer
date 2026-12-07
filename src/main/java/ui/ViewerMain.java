@@ -12,6 +12,7 @@ import java.util.List;
 
 import javax.imageio.ImageIO;
 import javax.swing.ButtonGroup;
+import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JToggleButton;
@@ -33,8 +34,10 @@ import step.p21.Part21Reader;
  * </pre>
  *
  * Without options, it opens a window that shows the wireframe of the solid, with a button
- * for each {@link ViewDirection}. With {@code --export}, it writes one PNG image per view
- * into the directory instead, without opening a window.
+ * for each {@link ViewDirection}, a check box that shows or hides the hidden lines, and one
+ * that writes beside each piece of line the number of faces in front of it (both on at first). With
+ * {@code --export}, it writes one PNG image per view, with the hidden lines, into the
+ * directory instead, without opening a window.
  */
 public class ViewerMain {
 
@@ -79,7 +82,7 @@ public class ViewerMain {
             Graphics2D g = image.createGraphics();
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, EXPORT_SIZE, EXPORT_SIZE);
-            WireframePanel.paintWireframe(g, wireframe, view, EXPORT_SIZE, EXPORT_SIZE);
+            WireframePanel.paintWireframe(g, wireframe, view, EXPORT_SIZE, EXPORT_SIZE, true);
             g.dispose();
             File out = new File(dir, view.name().toLowerCase() + ".png");
             ImageIO.write(image, "png", out);
@@ -109,6 +112,26 @@ public class ViewerMain {
                     group.add(button);
                     toolBar.add(button);
                 }
+                toolBar.addSeparator();
+                final JCheckBox hidden = new JCheckBox("Hidden lines", true);
+                hidden.setMnemonic('H');
+                hidden.addActionListener(new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent e) {
+                        panel.setHiddenLinesShown(hidden.isSelected());
+                    }
+                });
+                toolBar.add(hidden);
+                final JCheckBox counts = new JCheckBox("Occluder counts", true);
+                panel.setCountsShown(true);
+                counts.setMnemonic('C');
+                counts.addActionListener(new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent e) {
+                        panel.setCountsShown(counts.isSelected());
+                    }
+                });
+                toolBar.add(counts);
 
                 JFrame frame = new JFrame("STEP Viewer - " + title);
                 frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

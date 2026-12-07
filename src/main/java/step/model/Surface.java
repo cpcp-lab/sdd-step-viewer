@@ -40,4 +40,15 @@ public abstract class Surface extends GeometricRepresentationItem {
     public double[] silhouetteRulings(Vec3 toViewer) {
         return new double[0];
     }
+
+    /**
+     * Returns the parameters t, in increasing order, of the points {@code origin + t · direction}
+     * where the line through {@code origin} meets the surface, for negative t too. A line that
+     * lies on the surface or runs parallel to it (e.g. along the axis of a cylinder) meets it
+     * nowhere. The default is none, so that a surface type that does not implement this hides
+     * nothing behind it.
+     */
+    public double[] intersect(Vec3 origin, Vec3 direction) {
+        return new double[0];
+    }
 }

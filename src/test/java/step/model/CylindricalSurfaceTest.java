@@ -74,4 +74,33 @@ public class CylindricalSurfaceTest {
         assertEquals(0, f.getX().negate().distance(n), EPS);
         assertEquals(1, n.length(), EPS);
     }
+
+    @Test
+    public void intersectALineAcrossTheAxis() {
+        // From outside, through the axis: two points, at distance 4 - 3 and 4 + 3.
+        Vec3 origin = f.getOrigin().add(f.getX().scale(4)).add(f.getZ().scale(2));
+        double[] t = cylinder.intersect(origin, f.getX().scale(-1));
+        assertEquals(2, t.length);
+        assertEquals(1, t[0], EPS);
+        assertEquals(7, t[1], EPS);
+        // A direction that is not a unit vector, partly along the axis.
+        double[] s = cylinder.intersect(origin, f.getX().scale(-2).add(f.getZ()));
+        assertEquals(0.5, s[0], EPS);
+        assertEquals(3.5, s[1], EPS);
+    }
+
+    @Test
+    public void intersectMissesTouchesAndRunsAlong() {
+        Vec3 outside = f.getOrigin().add(f.getX().scale(5));
+        assertEquals(0, cylinder.intersect(outside, f.getY()).length);
+        // Tangent at (3, 0): one point, or two very close ones.
+        double[] t = cylinder.intersect(f.getOrigin().add(f.getX().scale(3)).add(f.getY().scale(-2)), f.getY());
+        assertTrue(t.length >= 1 && t.length <= 2);
+        for (double x : t) {
+            assertEquals(2, x, 1e-6);
+        }
+        // Parallel to the axis, on the surface or not: no point.
+        assertEquals(0, cylinder.intersect(f.getOrigin().add(f.getX().scale(3)), f.getZ()).length);
+        assertEquals(0, cylinder.intersect(f.getOrigin(), f.getZ().scale(-1)).length);
+    }
 }

@@ -3,6 +3,8 @@ package ui;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -17,6 +19,7 @@ import javax.swing.JPanel;
 import geom.Vec3;
 import render.Adjustment;
 import render.CameraProjection;
+import render.LinePiece;
 import render.OrthographicProjection;
 import render.Polyline;
 import render.Projection;
@@ -25,8 +28,9 @@ import render.Wireframe;
 
 /**
  * Draws a {@link Wireframe} in one {@link ViewDirection}, scaled to fit the panel: its edges
- * and its silhouette lines for the viewing direction. Edges without a supported curve are
- * drawn as dashed placeholder segments in a different color.
+ * and its silhouette lines for the viewing direction, the visible pieces thick and solid, and
+ * the hidden ones thin and dashed (lighter if they are behind two faces or more). Edges
+ * without a supported curve are drawn as dashed placeholder segments in a different color.
  *
  * <p>If a camera is set ({@link #setCamera}), the panel draws with it instead, placed as
  * {@link ImagePanel} places an image of the camera's size, so that the drawing can be
@@ -41,10 +45,22 @@ public class WireframePanel extends JPanel {
     static final Color PLACEHOLDER_COLOR = new Color(220, 60, 0);
     static final int MARGIN = 30;
 
+    static final float VISIBLE_WIDTH = 2.4f;
+    static final float HIDDEN_WIDTH = 1.2f;
+
+    static final Color COUNT_COLOR = new Color(0, 90, 200);
+    static final float COUNT_FONT_SIZE = 10f;
+    /** The distance in pixels from a piece to its count. */
+    static final double COUNT_OFFSET = 7;
+    /** Pieces shorter than this on the screen, in pixels, get no count. */
+    static final double MIN_COUNTED_LENGTH = 8;
+
     private Wireframe wireframe = new Wireframe(Collections.<Polyline>emptyList());
     private ViewDirection view = ViewDirection.ISOMETRIC;
     private CameraProjection camera;
     private Adjustment adjustment = Adjustment.NONE;
+    private boolean hiddenShown = true;
+    private boolean countsShown;
 
     public WireframePanel() {
         setBackground(Color.WHITE);
@@ -77,6 +93,18 @@ public class WireframePanel extends JPanel {
         repaint();
     }
 
+    /** Shows or hides the hidden pieces of the lines. */
+    public void setHiddenLinesShown(boolean shown) {
+        this.hiddenShown = shown;
+        repaint();
+    }
+
+    /** Shows or hides, next to each piece of line, the number of faces in front of it. */
+    public void setCountsShown(boolean shown) {
+        this.countsShown = shown;
+        repaint();
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
@@ -91,41 +119,56 @@ public class WireframePanel extends JPanel {
                     ? OrthographicProjection.fit(view, wireframe.allPoints(), w, h, MARGIN)
                     : camera.placed(w, h);
             paintWireframe(g2, wireframe, adjustment.after(projection, wireframe.center()), EDGE_COLOR,
-                    view.getLabel());
+                    view.getLabel(), hiddenShown, countsShown);
         } finally {
             g2.dispose();
         }
     }
 
-    /** Draws {@code wireframe} into an area of the given size; also used for exporting images. */
-    static void paintWireframe(Graphics2D g, Wireframe wireframe, ViewDirection view, int width, int height) {
+    /**
+     * Draws {@code wireframe} into an area of the given size, with its hidden lines; also used
+     * for exporting images.
+     */
+    static void paintWireframe(Graphics2D g, Wireframe wireframe, ViewDirection view, int width, int height,
+            boolean hiddenShown) {
         paintWireframe(g, wireframe, OrthographicProjection.fit(view, wireframe.allPoints(), width, height, MARGIN),
-                EDGE_COLOR, view.getLabel());
+                EDGE_COLOR, view.getLabel(), hiddenShown, false);
     }
 
     /**
-     * Draws {@code wireframe} with {@code projection}: edges in {@code edgeColor}, placeholders
-     * dashed in orange, and {@code label}, if not {@code null}, at the top left.
+     * Draws {@code wireframe} with {@code projection}: the visible pieces of the edges and
+     * silhouette lines thick and solid in {@code edgeColor}, the hidden ones (if
+     * {@code hiddenShown}) thin and dashed, placeholders dashed in orange, the number of faces
+     * in front of each piece if {@code countsShown}, and {@code label},
+     * if not {@code null}, at the top left.
      */
     static void paintWireframe(Graphics2D g, Wireframe wireframe, Projection projection, Color edgeColor,
-            String label) {
+            String label, boolean hiddenShown, boolean countsShown) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        Stroke solid = new BasicStroke(1.2f);
-        Stroke dashed = new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
+        Stroke solid = new BasicStroke(VISIBLE_WIDTH);
+        Stroke dashed = new BasicStroke(HIDDEN_WIDTH, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
                 new float[] {6f, 4f}, 0f);
-        // Placeholders are drawn last, so that an edge lying on top of one cannot hide it.
-        g.setColor(edgeColor);
-        g.setStroke(solid);
-        for (Polyline polyline : wireframe.getPolylines()) {
-            if (!polyline.isPlaceholder()) {
-                g.draw(toPath(polyline.getPoints(), projection));
+        List<LinePiece> pieces = wireframe.pieces(projection.toViewer());
+        // Hidden pieces first, so that one exactly behind a visible piece does not show.
+        if (hiddenShown) {
+            g.setStroke(dashed);
+            Color lighter = lighter(edgeColor);
+            for (LinePiece piece : pieces) {
+                if (!piece.isVisible()) {
+                    g.setColor(piece.getOccluders() == 1 ? edgeColor : lighter);
+                    g.draw(toPath(piece.getPoints(), projection));
+                }
             }
         }
-        // Silhouette lines are outlines, drawn like edges.
-        for (Polyline polyline : wireframe.silhouettes(projection.toViewer())) {
-            g.draw(toPath(polyline.getPoints(), projection));
+        g.setColor(edgeColor);
+        g.setStroke(solid);
+        for (LinePiece piece : pieces) {
+            if (piece.isVisible()) {
+                g.draw(toPath(piece.getPoints(), projection));
+            }
         }
+        // Placeholders are drawn last, so that an edge lying on top of one cannot hide it.
         g.setColor(PLACEHOLDER_COLOR);
         g.setStroke(dashed);
         for (Polyline polyline : wireframe.getPolylines()) {
@@ -133,10 +176,78 @@ public class WireframePanel extends JPanel {
                 g.draw(toPath(polyline.getPoints(), projection));
             }
         }
+        if (countsShown) {
+            Font font = g.getFont();
+            paintCounts(g, pieces, projection, hiddenShown);
+            g.setFont(font);
+        }
         if (label != null) {
             g.setColor(Color.GRAY);
             g.drawString(label, 10, 20);
         }
+    }
+
+    /**
+     * Writes the occluder count of each piece in small figures beside the middle of the piece on
+     * the screen: on one side for visible pieces and on the other for hidden ones, so that a
+     * hidden piece exactly behind a visible one does not put its figure on the same spot. Pieces
+     * shorter than {@link #MIN_COUNTED_LENGTH} pixels on the screen are left out.
+     */
+    private static void paintCounts(Graphics2D g, List<LinePiece> pieces, Projection projection,
+            boolean hiddenShown) {
+        g.setFont(g.getFont().deriveFont(Font.PLAIN, COUNT_FONT_SIZE));
+        FontMetrics fm = g.getFontMetrics();
+        g.setColor(COUNT_COLOR);
+        for (LinePiece piece : pieces) {
+            if (!piece.isVisible() && !hiddenShown) {
+                continue;
+            }
+            double[] at = middle(piece.getPoints(), projection);
+            if (at == null) {
+                continue;
+            }
+            double side = piece.isVisible() ? COUNT_OFFSET : -COUNT_OFFSET;
+            String text = String.valueOf(piece.getOccluders());
+            double x = at[0] + side * at[2] - fm.stringWidth(text) / 2.0;
+            double y = at[1] + side * at[3] + (fm.getAscent() - fm.getDescent()) / 2.0;
+            g.drawString(text, (float) x, (float) y);
+        }
+    }
+
+    /**
+     * Returns {x, y, nx, ny}: the point halfway along the projected polyline, and the unit normal
+     * of the segment there; or {@code null} if the polyline is shorter than
+     * {@link #MIN_COUNTED_LENGTH} on the screen.
+     */
+    private static double[] middle(List<Vec3> points, Projection projection) {
+        double[][] s = new double[points.size()][];
+        double total = 0;
+        for (int i = 0; i < s.length; i++) {
+            s[i] = projection.toScreen(points.get(i));
+            if (i > 0) {
+                total += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
+            }
+        }
+        if (total < MIN_COUNTED_LENGTH) {
+            return null;
+        }
+        double half = total / 2;
+        for (int i = 1; i < s.length; i++) {
+            double dx = s[i][0] - s[i - 1][0];
+            double dy = s[i][1] - s[i - 1][1];
+            double len = Math.hypot(dx, dy);
+            if (len > 0 && (half <= len || i == s.length - 1)) {
+                double t = Math.min(1, half / len);
+                return new double[] {s[i - 1][0] + t * dx, s[i - 1][1] + t * dy, -dy / len, dx / len};
+            }
+            half -= len;
+        }
+        return null;
+    }
+
+    /** Returns {@code c} mixed half and half with white. */
+    static Color lighter(Color c) {
+        return new Color((c.getRed() + 255) / 2, (c.getGreen() + 255) / 2, (c.getBlue() + 255) / 2);
     }
 
     private static Path2D toPath(List<Vec3> points, Projection projection) {

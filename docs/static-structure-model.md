@@ -30,7 +30,7 @@ StepEntity*                              id, name; getStepType()
 │   │   │   │       └── RationalBSplineCurveWithKnots
 │   │   │   └── SurfaceCurve
 │   │   │       └── SeamCurve
-│   │   ├── Surface*                     evaluate(u, v), normal(u, v), distanceTo(p), parameterOf(p), silhouetteRulings(d)
+│   │   ├── Surface*                     evaluate(u, v), normal(u, v), distanceTo(p), parameterOf(p), silhouetteRulings(d), intersect(o, d)
 │   │   │   └── ElementarySurface*
 │   │   │       ├── Plane
 │   │   │       ├── CylindricalSurface
@@ -111,6 +111,7 @@ package "step.model" {
     + {abstract} parameterOf(p : Vec3) : double[]
     + period() : double
     + silhouetteRulings(toViewer : Vec3) : double[]
+    + intersect(origin : Vec3, direction : Vec3) : double[]
   }
   abstract class ElementarySurface
   class Plane
@@ -282,6 +283,8 @@ Because `SurfaceCurve` delegates to its 3D curve, an `EdgeCurve` treats wrapped 
 `Surface` defines `Vec3 evaluate(double u, double v)` and `Vec3 normal(double u, double v)`. Rendering uses them for depth display (FR-3.3), and they are needed to orient faces. `double distanceTo(Vec3 p)` returns the distance from a point to the surface; the consistency tests use it to check that the vertices of a face lie on its surface.
 
 For silhouette lines (`render.Silhouettes`), a surface also gives `double[] parameterOf(Vec3 p)`, the parameters (u, v) of a point on it (u in [0, period) if periodic); `double period()`, the period of u (0 if not periodic, 2π for a cylinder); and `double[] silhouetteRulings(Vec3 toViewer)`, the values of u whose rulings (lines of constant u) are silhouettes seen from that direction, where the normal is perpendicular to it. The default is none, which is right for a plane. A cylinder returns u = atan2(−(x · d), y · d) and u + π, or none when d is parallel to its axis. A cone will return rulings in the same way; a torus has silhouette curves rather than rulings, and will need another method.
+
+For hidden lines (`render.HiddenLines`), a surface gives `double[] intersect(Vec3 origin, Vec3 direction)`: the parameters t, in increasing order, of the points origin + t · direction where the line meets the surface. A plane gives one point, or none if the line is parallel to it. A cylinder gives the roots of a quadratic (none, one for a tangent line, or two), and none for a line parallel to its axis, even one that lies on the surface. The default is none, so that a surface type without it hides nothing.
 
 | Class | STEP entity | Attributes | Overview |
 | --- | --- | --- | --- |

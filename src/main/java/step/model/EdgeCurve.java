@@ -62,13 +62,19 @@ public class EdgeCurve extends Edge {
      * curve runs from the start vertex at t0 to the end vertex at t1. The range increases
      * when {@code sameSense} is true and decreases when it is false. On a periodic curve,
      * t1 is shifted by whole periods to satisfy this, and a closed edge covers one full
-     * period.
+     * period. A closed edge on a bounded curve that is not periodic (a closed B-spline)
+     * covers the whole curve.
      *
      * @throws IllegalStateException if the edge has no curve
      */
     public double[] parameterRange() {
         if (edgeGeometry == null) {
             throw new IllegalStateException(this + " has no curve");
+        }
+        double[] bounds = edgeGeometry.parameterBounds();
+        if (isClosed() && !edgeGeometry.isPeriodic() && bounds != null) {
+            // A closed bounded curve: its vertex is at both ends, so the edge is the whole curve.
+            return sameSense ? new double[] {bounds[0], bounds[1]} : new double[] {bounds[1], bounds[0]};
         }
         double t0 = edgeGeometry.parameterOf(edgeStart.point());
         double t1 = edgeGeometry.parameterOf(edgeEnd.point());

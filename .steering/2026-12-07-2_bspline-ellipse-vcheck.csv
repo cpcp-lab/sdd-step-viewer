@@ -1,0 +1,29 @@
+part,view,result,comment,dx_mm,dy_mm,dz_mm,rz_deg
+part_42716f017a384ef271a01350,ISOMETRIC,pass,,0.0,0.0,0.0,0.0
+part_42716f017a384ef271a01350,POS_X,pass,,0.0,0.0,0.0,0.0
+part_42716f017a384ef271a01350,NEG_X,pass,,0.0,0.0,0.0,0.0
+part_42716f017a384ef271a01350,POS_Y,pass,,0.0,0.0,0.0,0.0
+part_42716f017a384ef271a01350,NEG_Y,pass,,0.0,0.0,0.0,0.0
+part_42716f017a384ef271a01350,POS_Z,fail,Bottom silhouette lines are dashed.,0.0,0.0,0.0,0.0
+part_42716f017a384ef271a01350,NEG_Z,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,ISOMETRIC,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,POS_X,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,NEG_X,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,POS_Y,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,NEG_Y,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,POS_Z,pass,,0.0,0.0,0.0,0.0
+part_ed16b5272efbd3a41fc231b1,NEG_Z,pass,,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,ISOMETRIC,fail,Inner inclined surface does not properly hide the lines on the other side,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,POS_X,pass,,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,NEG_X,pass,,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,POS_Y,pass,,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,NEG_Y,pass,,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,POS_Z,pass,,0.0,0.0,0.0,0.0
+part_dbef7c737e10b2b6d708cf4d,NEG_Z,pass,,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,ISOMETRIC,pass,,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,POS_X,fail,Some inlined silhouette lines are not drawn,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,NEG_X,fail,,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,POS_Y,fail,Four small circles should be hidden?,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,NEG_Y,pass,,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,POS_Z,fail,,0.0,0.0,0.0,0.0
+part_8a8548fe7e9187aba5795d25,NEG_Z,fail,,0.0,0.0,0.0,0.0

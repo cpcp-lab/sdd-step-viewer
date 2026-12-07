@@ -58,20 +58,28 @@ public class Wireframe {
 
     /**
      * Returns the edges (except placeholders) and the silhouette lines seen from
+     * {@code toViewer}, not classified: the lines that {@link #pieces} splits.
+     */
+    public List<Polyline> lines(Vec3 toViewer) {
+        List<Polyline> lines = new ArrayList<Polyline>();
+        for (Polyline p : polylines) {
+            if (!p.isPlaceholder()) {
+                lines.add(p);
+            }
+        }
+        lines.addAll(silhouettes(toViewer));
+        return lines;
+    }
+
+    /**
+     * Returns the edges (except placeholders) and the silhouette lines seen from
      * {@code toViewer}, split into visible and hidden pieces; see {@link HiddenLines#classify}.
      * The result for the last direction is kept, so that drawing the same view again does not
      * compute it again.
      */
     public synchronized List<LinePiece> pieces(Vec3 toViewer) {
         if (!toViewer.equals(lastDirection)) {
-            List<Polyline> lines = new ArrayList<Polyline>();
-            for (Polyline p : polylines) {
-                if (!p.isPlaceholder()) {
-                    lines.add(p);
-                }
-            }
-            lines.addAll(silhouettes(toViewer));
-            lastPieces = Collections.unmodifiableList(hiddenLines.classify(lines, toViewer));
+            lastPieces = Collections.unmodifiableList(hiddenLines.classify(lines(toViewer), toViewer));
             lastDirection = toViewer;
         }
         return lastPieces;

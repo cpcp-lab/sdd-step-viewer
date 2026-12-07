@@ -7,6 +7,7 @@ import java.util.List;
 import geom.Vec3;
 import step.model.Curve;
 import step.model.EdgeCurve;
+import step.model.Surface;
 
 /**
  * Finds which parts of the lines of a model are hidden in a view, and by how many faces.
@@ -237,8 +238,11 @@ public class HiddenLines {
         Vec3 d = toViewer.normalize();
         List<Double> hits = new ArrayList<Double>();
         for (FaceDomain f : faces) {
-            for (double t : f.getSurface().intersect(p, d)) {
-                if (t <= tolerance) {
+            double[] ts = f.getSurface().intersect(p, d);
+            int self = selfHit(f.getSurface(), p, ts);
+            for (int i = 0; i < ts.length; i++) {
+                double t = ts[i];
+                if (i == self || t <= tolerance) {
                     continue;
                 }
                 Vec3 q = p.add(d.scale(t));
@@ -257,6 +261,25 @@ public class HiddenLines {
             last = t;
         }
         return n;
+    }
+
+    /**
+     * Returns the index of the hit that is {@code p} itself on {@code surface}, or -1: if
+     * {@code p} lies on the surface (within the tolerance), the hit nearest to it. A ray that
+     * runs nearly along the surface meets it far from {@code p} for a tiny distance off it, so
+     * a threshold on t alone does not recognize that hit (task note 2026-12-07-2 §6.2).
+     */
+    private int selfHit(Surface surface, Vec3 p, double[] ts) {
+        if (ts.length == 0 || surface.distanceTo(p) > tolerance) {
+            return -1;
+        }
+        int nearest = 0;
+        for (int i = 1; i < ts.length; i++) {
+            if (Math.abs(ts[i]) < Math.abs(ts[nearest])) {
+                nearest = i;
+            }
+        }
+        return nearest;
     }
 
     /**

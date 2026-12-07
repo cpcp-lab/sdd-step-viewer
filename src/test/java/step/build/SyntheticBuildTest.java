@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -16,18 +17,24 @@ import org.junit.Test;
 
 import geom.Vec3;
 import step.model.AdvancedFace;
+import step.model.BSplineCurveWithKnots;
 import step.model.ClosedShell;
+import step.model.Curve;
 import step.model.CylindricalSurface;
 import step.model.EdgeCurve;
 import step.model.Edge;
 import step.model.EdgeLoop;
+import step.model.Ellipse;
 import step.model.FaceOuterBound;
 import step.model.ManifoldSolidBrep;
 import step.model.OrientedEdge;
+import step.model.RationalBSplineCurveWithKnots;
 import step.model.SeamCurve;
 import step.model.StepEntity;
 import step.model.SurfaceCurve;
 import step.model.Vertex;
+import step.p21.Part21File;
+import step.p21.Part21Reader;
 
 /** Builds the synthetic solids of {@code src/test/resources/step/} (task note §4.2). */
 public class SyntheticBuildTest {
@@ -64,6 +71,8 @@ public class SyntheticBuildTest {
         assertCounts("half-cylinder.step", 4, 6, 4, 4);
         assertCounts("cylinder-occ.step", 2, 3, 3, 3);
         assertCounts("unsupported.step", 4, 6, 4, 4);
+        assertCounts("cylinder-nurbs.step", 2, 2, 3, 4);
+        assertCounts("slanted-cylinder.step", 2, 2, 3, 4);
     }
 
     @Test
@@ -155,7 +164,7 @@ public class SyntheticBuildTest {
     public void unsupportedCurve() throws IOException {
         StepModel m = TestModels.fixture("unsupported.step");
         assertEquals(1, m.getWarnings().size());
-        assertTrue(m.getWarnings().get(0), m.getWarnings().get(0).contains("ELLIPSE"));
+        assertTrue(m.getWarnings().get(0), m.getWarnings().get(0).contains("HYPERBOLA"));
         int withoutCurve = 0;
         for (EdgeCurve e : shell(m).collect(EdgeCurve.class)) {
             if (!e.hasCurve()) {
@@ -163,6 +172,78 @@ public class SyntheticBuildTest {
             }
         }
         assertEquals(1, withoutCurve);
-        assertNull(m.getEntity(24)); // the ELLIPSE instance
+        assertNull(m.getEntity(24)); // the HYPERBOLA instance
+    }
+
+    /** The curve of the single edge on the top face (z > 0) of a fixture with two closed edges. */
+    private static Curve topCurve(StepModel m) {
+        for (EdgeCurve e : shell(m).collect(EdgeCurve.class)) {
+            if (e.start().point().getZ() > 0) {
+                return e.getEdgeGeometry();
+            }
+        }
+        throw new AssertionError("no top edge");
+    }
+
+    @Test
+    public void rationalBSplineFromAComplexInstance() throws IOException {
+        StepModel m = TestModels.fixture("cylinder-nurbs.step");
+        assertEquals(Collections.<String>emptyList(), m.getWarnings());
+        Curve c = topCurve(m);
+        assertTrue(c.toString(), c instanceof RationalBSplineCurveWithKnots);
+        assertEquals(0, new Vec3(0, 5, 10).distance(c.evaluate(0.25)), 1e-12);
+    }
+
+    @Test
+    public void ellipse() throws IOException {
+        StepModel m = TestModels.fixture("slanted-cylinder.step");
+        assertEquals(Collections.<String>emptyList(), m.getWarnings());
+        Curve c = topCurve(m);
+        assertTrue(c.toString(), c instanceof Ellipse);
+        assertEquals(0, new Vec3(0, 5, 10).distance(c.evaluate(Math.PI / 2)), 1e-9);
+    }
+
+    private static StepModel parse(String data) throws IOException {
+        String text = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n"
+                + "FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n" + data + "ENDSEC;\nEND-ISO-10303-21;\n";
+        Part21File file = new Part21Reader().read(new StringReader(text));
+        return new ModelBuilder().build(file);
+    }
+
+    /** A minimal chain from the root to one edge whose curve is {@code spline} in a SURFACE_CURVE. */
+    private static EdgeCurve edgeOn(String spline) throws IOException {
+        StepModel m = parse("#1=CARTESIAN_POINT('',(0.,0.,0.));\n#2=CARTESIAN_POINT('',(1.,2.,0.));\n"
+                + "#3=CARTESIAN_POINT('',(3.,2.,0.));\n#4=CARTESIAN_POINT('',(4.,0.,0.));\n"
+                + "#5=" + spline + ";\n#6=SURFACE_CURVE('',#5,(),.CURVE_3D.);\n"
+                + "#7=VERTEX_POINT('',#1);\n#8=VERTEX_POINT('',#4);\n#9=EDGE_CURVE('',#7,#8,#6,.T.);\n"
+                + "#10=ORIENTED_EDGE('',*,*,#9,.T.);\n#11=EDGE_LOOP('',(#10));\n#12=FACE_BOUND('',#11,.T.);\n"
+                + "#14=DIRECTION('',(0.,0.,1.));\n#15=DIRECTION('',(1.,0.,0.));\n"
+                + "#16=AXIS2_PLACEMENT_3D('',#1,#14,#15);\n#13=PLANE('',#16);\n"
+                + "#17=ADVANCED_FACE('',(#12),#13,.T.);\n#18=CLOSED_SHELL('',(#17));\n"
+                + "#19=MANIFOLD_SOLID_BREP('',#18);\n#20=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#19),#21);\n");
+        lastWarnings = m.getWarnings();
+        return (EdgeCurve) m.getEntity(9);
+    }
+
+    private static List<String> lastWarnings;
+
+    @Test
+    public void bSplineInASurfaceCurve() throws IOException {
+        EdgeCurve e = edgeOn("B_SPLINE_CURVE_WITH_KNOTS('',3,(#1,#2,#3,#4),.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),"
+                + ".PIECEWISE_BEZIER_KNOTS.)");
+        assertEquals(Collections.<String>emptyList(), lastWarnings);
+        assertTrue(e.hasCurve());
+        assertTrue(((SurfaceCurve) e.getEdgeGeometry()).getCurve3d() instanceof BSplineCurveWithKnots);
+        assertEquals(0, new Vec3(2, 1.5, 0).distance(e.getEdgeGeometry().evaluate(0.5)), 1e-12);
+    }
+
+    @Test
+    public void aMalformedBSplineGivesAPlaceholderAndAWarning() throws IOException {
+        // The multiplicities sum to 7, not 4 + 3 + 1 = 8.
+        EdgeCurve e = edgeOn("B_SPLINE_CURVE_WITH_KNOTS('',3,(#1,#2,#3,#4),.UNSPECIFIED.,.F.,.F.,(4,3),(0.,1.),"
+                + ".UNSPECIFIED.)");
+        assertEquals(1, lastWarnings.size());
+        assertTrue(lastWarnings.get(0), lastWarnings.get(0).contains("#5 B_SPLINE_CURVE_WITH_KNOTS: malformed"));
+        assertFalse(e.hasCurve());
     }
 }

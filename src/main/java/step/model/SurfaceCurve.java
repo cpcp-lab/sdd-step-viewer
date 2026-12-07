@@ -50,6 +50,21 @@ public class SurfaceCurve extends Curve {
     }
 
     @Override
+    public double[] parameterBounds() {
+        return curve3d.parameterBounds();
+    }
+
+    @Override
+    public double[] breaks() {
+        return curve3d.breaks();
+    }
+
+    @Override
+    public boolean isPiecewiseStraight() {
+        return curve3d.isPiecewiseStraight();
+    }
+
+    @Override
     public String getStepType() {
         return "SURFACE_CURVE";
     }

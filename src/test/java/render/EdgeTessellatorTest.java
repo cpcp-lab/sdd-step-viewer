@@ -5,12 +5,14 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Test;
 
 import geom.Vec3;
 import step.model.Axis2Placement3D;
+import step.model.BSplineCurveWithKnots;
 import step.model.CartesianPoint;
 import step.model.Circle;
 import step.model.Direction;
@@ -80,5 +82,43 @@ public class EdgeTessellatorTest {
         Polyline p = tessellator.tessellate(new EdgeCurve(0, "", vertex(0, 0, 0), vertex(1, 1, 0), null, true));
         assertTrue(p.isPlaceholder());
         assertEquals(2, p.getPoints().size());
+    }
+
+    private static BSplineCurveWithKnots spline(int degree, double[][] xyz, int[] multiplicities, double[] knots) {
+        List<CartesianPoint> points = new ArrayList<CartesianPoint>();
+        for (double[] p : xyz) {
+            points.add(new CartesianPoint(0, "", new Vec3(p[0], p[1], p[2])));
+        }
+        return new BSplineCurveWithKnots(0, "", degree, points, "UNSPECIFIED", "F", "F", multiplicities, knots,
+                "UNSPECIFIED");
+    }
+
+    @Test
+    public void degreeOneBSplineGivesItsControlPoints() {
+        double[][] xyz = {{0, 0, 0}, {2, 0, 0}, {2, 3, 0}, {2, 3, 4}};
+        BSplineCurveWithKnots s = spline(1, xyz, new int[] {2, 1, 1, 2}, new double[] {0, 1, 3, 4});
+        Polyline p = tessellator.tessellate(new EdgeCurve(0, "", vertex(0, 0, 0), vertex(2, 3, 4), s, true));
+        assertEquals(4, p.getPoints().size());
+        for (int i = 0; i < 4; i++) {
+            assertEquals(0, new Vec3(xyz[i][0], xyz[i][1], xyz[i][2]).distance(p.getPoints().get(i)), EPS);
+        }
+        // Against the curve, and over part of it: from t = 2 back to t = 0.
+        Polyline back = tessellator.tessellate(new EdgeCurve(0, "", vertex(2, 1.5, 0), vertex(0, 0, 0), s, false));
+        assertEquals(3, back.getPoints().size()); // (2,1.5,0), the knot at t = 1, (0,0,0)
+        assertEquals(0, new Vec3(2, 0, 0).distance(back.getPoints().get(1)), EPS);
+    }
+
+    @Test
+    public void cubicBSplineGivesAtLeastSegmentsPerTurn() {
+        double[][] xyz = {{0, 0, 0}, {1, 2, 0}, {3, 3, 1}, {5, 1, 2}, {6, -1, 1}, {8, 0, 0}};
+        BSplineCurveWithKnots s = spline(3, xyz, new int[] {4, 1, 1, 4}, new double[] {0, 1, 2.5, 4});
+        Polyline p = tessellator.tessellate(new EdgeCurve(0, "", vertex(0, 0, 0), vertex(8, 0, 0), s, true));
+        List<Vec3> pts = p.getPoints();
+        // 3 pieces of max(2, ceil(64 / 3)) = 22 segments each.
+        assertEquals(3 * 22 + 1, pts.size());
+        assertEquals(0, new Vec3(0, 0, 0).distance(pts.get(0)), 0);
+        assertEquals(0, new Vec3(8, 0, 0).distance(pts.get(pts.size() - 1)), 0);
+        assertEquals(0, s.evaluate(1).distance(pts.get(22)), EPS); // a knot is a point of the polyline
+        assertFalse(p.isPlaceholder());
     }
 }

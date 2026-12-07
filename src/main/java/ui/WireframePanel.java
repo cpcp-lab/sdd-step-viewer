@@ -48,7 +48,10 @@ import render.Wireframe;
  * the solid keeps its size when the view changes. Dragging the mouse turns the solid with the
  * mouse, about the center of its bounding box ({@link ViewAxes#turned}); the view then has no
  * {@link ViewDirection} ({@link #getView()} is {@code null}). Listeners added with {@link #addChangeListener} are
- * told when the view is turned. Dragging does nothing while a camera is set.</p>
+ * told when the view is turned. Dragging does nothing while a camera is set. If classifying
+ * the lines of the last view took longer than {@link #SLOW_CLASSIFICATION_MILLIS}, they are
+ * drawn without classification while the mouse is dragged, and classified again when it is
+ * released.</p>
  */
 public class WireframePanel extends JPanel {
 
@@ -71,6 +74,12 @@ public class WireframePanel extends JPanel {
     /** The rotation of a mouse drag, in radians per pixel: half a turn across 400 pixels. */
     static final double RADIANS_PER_PIXEL = Math.PI / 400;
 
+    /**
+     * If classifying the lines of a view took longer than this, in milliseconds, the lines
+     * are not classified while the mouse is dragged (task note 2026-12-07-2 §3.5).
+     */
+    static final long SLOW_CLASSIFICATION_MILLIS = 50;
+
     private Wireframe wireframe = new Wireframe(Collections.<Polyline>emptyList());
     private ViewDirection view = ViewDirection.ISOMETRIC;
     private ViewAxes axes = view.getAxes();
@@ -78,6 +87,10 @@ public class WireframePanel extends JPanel {
     private Adjustment adjustment = Adjustment.NONE;
     private boolean hiddenShown = true;
     private boolean countsShown;
+    /** Whether the mouse is being dragged to turn the view. */
+    private boolean dragging;
+    /** The time the last classification of the lines took, in milliseconds. */
+    private long classificationMillis;
 
     public WireframePanel() {
         setBackground(Color.WHITE);
@@ -99,7 +112,16 @@ public class WireframePanel extends JPanel {
                 lastX = e.getX();
                 lastY = e.getY();
                 if (camera == null && (dx != 0 || dy != 0)) {
+                    dragging = true;
                     turn(dx, dy);
+                }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (dragging) {
+                    dragging = false;
+                    repaint();
                 }
             }
         };
@@ -192,8 +214,15 @@ public class WireframePanel extends JPanel {
             Projection projection = camera != null ? camera.placed(w, h)
                     : OrthographicProjection.fitSphere(axes, wireframe.center(), wireframe.radius(), w, h, MARGIN);
             String label = view != null ? view.getLabel() : freeLabel(axes);
-            paintWireframe(g2, wireframe, adjustment.after(projection, wireframe.center()), EDGE_COLOR,
-                    label, hiddenShown, countsShown);
+            Projection adjusted = adjustment.after(projection, wireframe.center());
+            if (dragging && classificationMillis > SLOW_CLASSIFICATION_MILLIS) {
+                paintUnclassified(g2, wireframe, adjusted, EDGE_COLOR, label);
+            } else {
+                long start = System.nanoTime();
+                wireframe.pieces(adjusted.toViewer()); // kept by the wireframe for the drawing
+                classificationMillis = (System.nanoTime() - start) / 1000000;
+                paintWireframe(g2, wireframe, adjusted, EDGE_COLOR, label, hiddenShown, countsShown);
+            }
         } finally {
             g2.dispose();
         }
@@ -254,6 +283,34 @@ public class WireframePanel extends JPanel {
             Font font = g.getFont();
             paintCounts(g, pieces, projection, hiddenShown);
             g.setFont(font);
+        }
+        if (label != null) {
+            g.setColor(Color.GRAY);
+            g.drawString(label, 10, 20);
+        }
+    }
+
+    /**
+     * Draws the lines of {@code wireframe} without classifying them: every edge and silhouette
+     * line solid, as if visible, placeholders dashed in orange, and no counts. Used while the
+     * view is turned, for a solid whose classification is slow.
+     */
+    static void paintUnclassified(Graphics2D g, Wireframe wireframe, Projection projection, Color edgeColor,
+            String label) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.setColor(edgeColor);
+        g.setStroke(new BasicStroke(VISIBLE_WIDTH));
+        for (Polyline line : wireframe.lines(projection.toViewer())) {
+            g.draw(toPath(line.getPoints(), projection));
+        }
+        g.setColor(PLACEHOLDER_COLOR);
+        g.setStroke(new BasicStroke(HIDDEN_WIDTH, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
+                new float[] {6f, 4f}, 0f));
+        for (Polyline polyline : wireframe.getPolylines()) {
+            if (polyline.isPlaceholder()) {
+                g.draw(toPath(polyline.getPoints(), projection));
+            }
         }
         if (label != null) {
             g.setColor(Color.GRAY);

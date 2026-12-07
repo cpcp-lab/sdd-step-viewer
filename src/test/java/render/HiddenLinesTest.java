@@ -242,4 +242,102 @@ public class HiddenLinesTest {
             assertEquals("from " + d, 3, hidden);
         }
     }
+
+    /** Returns {visible length, hidden length} of the pieces. */
+    private static double[] lengths(List<LinePiece> pieces) {
+        double[] l = new double[2];
+        for (LinePiece p : pieces) {
+            l[p.isVisible() ? 0 : 1] += length(p);
+        }
+        return l;
+    }
+
+    /** Returns the pieces of the edges whose first point is at height {@code z}, or of the silhouette lines. */
+    private static List<LinePiece> byKind(List<LinePiece> pieces, double z, boolean silhouettes) {
+        List<LinePiece> list = new ArrayList<LinePiece>();
+        for (LinePiece p : select(pieces, silhouettes)) {
+            if (silhouettes || Math.abs(p.getLine().getPoints().get(0).getZ() - z) < 1e-9) {
+                list.add(p);
+            }
+        }
+        return list;
+    }
+
+    @Test
+    public void nurbsCirclesAreClassifiedLikeCircles() throws IOException {
+        // cylinder-nurbs.step writes the circles of cylinder.step as rational B-splines. Their
+        // polylines differ (the B-spline's parameter is not the angle), so the lengths of the
+        // visible and hidden parts are compared, within 1 %.
+        Vec3[] directions = {new Vec3(1, 0, 0), new Vec3(1, 1, 1), new Vec3(1, 0, -1), new Vec3(0.3, -1, 0.5)};
+        for (Vec3 d : directions) {
+            List<LinePiece> circles = pieces("cylinder.step", d);
+            List<LinePiece> nurbs = pieces("cylinder-nurbs.step", d);
+            for (int k = 0; k < 3; k++) {
+                double z = k == 0 ? 0 : 10;
+                boolean silhouettes = k == 2;
+                double[] expected = lengths(byKind(circles, z, silhouettes));
+                double[] actual = lengths(byKind(nurbs, z, silhouettes));
+                for (int i = 0; i < 2; i++) {
+                    assertEquals("from " + d + ", kind " + k + ", " + (i == 0 ? "visible" : "hidden"), expected[i],
+                            actual[i], 0.01 * (expected[0] + expected[1]));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void slantedCylinderFromTheSide() throws IOException {
+        // From +X, the ellipse is split at the two silhouette lines (y = ±5): its half with x > 0
+        // is visible, and its half with x < 0 is hidden behind the cylinder.
+        List<LinePiece> top = new ArrayList<LinePiece>();
+        for (LinePiece p : select(pieces("slanted-cylinder.step", Vec3.X), false)) {
+            if (p.getLine().getPoints().get(0).getZ() > 1) {
+                top.add(p);
+            }
+        }
+        // The edge starts and ends at the vertex (5, 0, 12.5), in the visible half, so the
+        // visible half is two pieces, one on each side of the vertex.
+        assertEquals(3, top.size());
+        Vec3 vertex = new Vec3(5, 0, 12.5);
+        int visible = 0;
+        for (LinePiece p : top) {
+            List<Vec3> pts = p.getPoints();
+            Vec3 middle = pts.get(pts.size() / 2);
+            assertEquals(p.toString(), p.isVisible() ? 0 : 1, p.getOccluders());
+            assertTrue(p.toString(), p.isVisible() == middle.getX() > 0);
+            for (Vec3 end : new Vec3[] {pts.get(0), pts.get(pts.size() - 1)}) {
+                assertTrue(p + " ends at " + end, Math.abs(Math.abs(end.getY()) - 5) < 1e-3
+                        || end.distance(vertex) < 1e-9);
+            }
+            visible += p.isVisible() ? 1 : 0;
+        }
+        assertEquals(2, visible);
+    }
+
+    @Test
+    public void aFaceDoesNotHideItsOwnImpreciseEdges() throws IOException {
+        // The bottom plane of imprecise-cube.step lies 5e-6 below its edges, within the
+        // tolerance. Seen from the front, slightly below, the ray from a bottom edge meets that
+        // plane at t = 5e-6 / sin(angle), beyond the tolerance and inside the face: it is the
+        // edge's own face, and must not hide it (task note 2026-12-07-2 §6.2).
+        double offset = 5e-6;
+        Vec3 toViewer = new Vec3(0, -1, -0.1).normalize();
+        StepModel model = TestModels.fixture("imprecise-cube.step");
+        EdgeTessellator tessellator = new EdgeTessellator();
+        double tolerance = new HiddenLines(FaceDomain.allOf(model, tessellator)).getTolerance();
+        assertTrue("offset within the tolerance", offset < tolerance);
+        double t = offset / -toViewer.getZ();
+        assertTrue("hit beyond the tolerance", t > tolerance);
+        // Visible faces: front and bottom. The four bottom edges are visible all along.
+        List<LinePiece> pieces = Wireframe.of(model, tessellator).pieces(toViewer);
+        int bottom = 0;
+        for (LinePiece p : pieces) {
+            List<Vec3> pts = p.getLine().getPoints();
+            if (pts.get(0).getZ() == 0 && pts.get(pts.size() - 1).getZ() == 0) {
+                assertEquals(p.toString(), 0, p.getOccluders());
+                bottom++;
+            }
+        }
+        assertEquals(4, bottom);
+    }
 }

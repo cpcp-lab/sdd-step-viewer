@@ -144,7 +144,7 @@ The result is recorded in §6, part by part, with any direction where a drawing 
 
 - [x] The classes of §3.6 are implemented, with Javadoc.
 - [x] The tests of §4.1 pass, with all earlier tests, and the dataset tests ran on the dataset (not skipped). (176 tests; §6.1.)
-- [ ] The visual check of §4.2 is done, and the result is recorded in §6.
+- [x] The visual check of §4.2 is done, and the result is recorded in §6. (All four points pass for the four solids; §6.3.)
 - [x] `docs/static-structure.md` and `README.md` are updated (FR-2.3: rotation done; zoom and pan open).
 
 ## 6. Result
@@ -165,4 +165,13 @@ The result is recorded in §6, part by part, with any direction where a drawing 
 
 ### 6.3 Visual check
 
-(To be done by the user, §4.2.)
+Done by the user in `ViewerMain` (2026-12-07), by turning each solid with the mouse. It was made after the next stage (`2026-12-07-2_bspline-ellipse.md`), so the viewer also had that stage's changes to the hidden lines.
+
+| Solid | Follows the mouse, constant size | Close to the fixed views | Hidden lines in oblique directions | No noticeable delay |
+| --- | --- | --- | --- | --- |
+| `block-hole.step` | pass | pass | pass | pass |
+| Drilled angle bracket | pass | pass | pass | pass |
+| Hinge block | pass | pass | pass | pass |
+| Flanged sleeve | pass | pass | pass | pass |
+
+- All four points of §4.2 pass for the four solids, and no direction where a drawing looks wrong was found, so none is recorded.

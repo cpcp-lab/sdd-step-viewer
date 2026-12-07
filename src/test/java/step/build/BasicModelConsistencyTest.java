@@ -16,6 +16,11 @@ import java.util.regex.Pattern;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import render.EdgeTessellator;
+import render.FaceDomain;
+import render.HiddenLines;
+import step.model.EdgeCurve;
+
 /**
  * Consistency checks (§4.3) on the three target parts, and loading of the Open CASCADE
  * files (§4.4). Skipped if the dataset is missing.
@@ -71,6 +76,38 @@ public class BasicModelConsistencyTest {
             checked++;
         }
         assertEquals(11, checked);
+    }
+
+    /** Samples per edge for {@link ModelConsistency#edgesOnSurfaces}. */
+    private static final int SAMPLES = 16;
+
+    /**
+     * Every edge of the 14 parts has a curve (task note 2026-12-07-2 §4.1): its vertices lie on
+     * it, and it lies on its faces' surfaces (planes and cylinders) within the tolerance of
+     * the hidden lines.
+     */
+    @Test
+    public void everyEdgeHasACurveOnItsFaces() throws IOException {
+        File[] parts = TestModels.datasetParts().listFiles();
+        Arrays.sort(parts);
+        int checked = 0;
+        for (File dir : parts) {
+            if (!new File(dir, "geometry.step").isFile()) {
+                continue;
+            }
+            StepModel m = TestModels.part(dir.getName());
+            for (EdgeCurve e : m.getSolids().get(0).getOuter().collect(EdgeCurve.class)) {
+                assertTrue(dir.getName() + ": " + e + " has no curve", e.hasCurve());
+            }
+            assertEquals(dir.getName(), Collections.<String>emptyList(),
+                    ModelConsistency.verticesOnCurves(m, relativeTolerance(m)));
+            EdgeTessellator tess = new EdgeTessellator();
+            double tolerance = new HiddenLines(FaceDomain.allOf(m, tess)).getTolerance();
+            assertEquals(dir.getName(), Collections.<String>emptyList(),
+                    ModelConsistency.edgesOnSurfaces(m, SAMPLES, tolerance));
+            checked++;
+        }
+        assertEquals(14, checked);
     }
 
     /**

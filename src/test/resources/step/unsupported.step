@@ -1,7 +1,7 @@
 ISO-10303-21;
 HEADER;
-/* Synthetic test solid for STEP Viewer: half cylinder of radius 5 and height 10 on the side y >= 0, with an ELLIPSE as the curve of the top arc */
-FILE_DESCRIPTION(('half cylinder of radius 5 and height 10 on the side y >= 0, with an ELLIPSE as the curve of the top arc'),'2;1');
+/* Synthetic test solid for STEP Viewer: half cylinder of radius 5 and height 10 on the side y >= 0, with a HYPERBOLA as the curve of the top arc */
+FILE_DESCRIPTION(('half cylinder of radius 5 and height 10 on the side y >= 0, with a HYPERBOLA as the curve of the top arc'),'2;1');
 FILE_NAME('unsupported.step','',(''),(''),'sldprt2step','','');
 FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
 ENDSEC;
@@ -27,12 +27,12 @@ DATA;
 #17=AXIS2_PLACEMENT_3D('',#14,#15,#16);
 #18=CIRCLE('',#17,5.);
 #19=EDGE_CURVE('',#7,#9,#18,.T.);
-/* top arc D -> C, against the curve (same_sense .F.); unsupported ELLIPSE */
+/* top arc D -> C, against the curve (same_sense .F.); unsupported HYPERBOLA */
 #20=CARTESIAN_POINT('',(0.,0.,10.));
 #21=DIRECTION('',(0.,0.,1.));
 #22=DIRECTION('',(0.,1.,0.));
 #23=AXIS2_PLACEMENT_3D('',#20,#21,#22);
-#24=ELLIPSE('',#23,5.,5.);
+#24=HYPERBOLA('',#23,5.,5.);
 #25=EDGE_CURVE('',#13,#11,#24,.F.);
 /* straight edges */
 #26=CARTESIAN_POINT('',(-5.,0.,0.));

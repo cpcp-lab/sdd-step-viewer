@@ -4,7 +4,7 @@ This document describes the classes of package `step.model`: the typed entity cl
 
 The entities are built from the records of `step.p21` by `step.build` (see `static-structure.md` §5 and `dynamic-process.md`). `step.model` itself depends only on `geom`; it does not know the file syntax.
 
-The implementation is in `src/main/java/step/model/`. As of stage 2 (`.steering/2026-12-06-1_basics.md`), every class of this document is implemented except `Ellipse`, the B-spline curves, `ConicalSurface`, `ToroidalSurface`, and the visitor of section 8. These are added in later stages.
+The implementation is in `src/main/java/step/model/`. As of `.steering/2026-12-07-2_bspline-ellipse.md`, every class of this document is implemented except `ConicalSurface`, `ToroidalSurface`, and the visitor of section 8. (`Ellipse` and the B-spline curves were added in that stage.) These are added in later stages.
 
 ## 1. Root and inheritance
 
@@ -193,6 +193,9 @@ package "step.model" {
     + isStraight() : boolean
     + isPeriodic() : boolean
     + period() : double
+    + parameterBounds() : double[]
+    + breaks() : double[]
+    + isPiecewiseStraight() : boolean
   }
   class Line
   abstract class Conic
@@ -260,7 +263,9 @@ end note
 - `Vec3 evaluate(double t)`: the point at parameter `t`.
 - `double parameterOf(Vec3 p)`: the parameter of a point on the curve. It is used to find the parameter range of an edge from its two vertices.
 - `boolean isStraight()`: whether the curve is a straight line, so that two points describe any part of it. Only `Line` returns true (and `SurfaceCurve` when its 3D curve does). The tessellator uses it to draw a line edge as one segment.
-- `boolean isPeriodic()` and `double period()`: whether the curve is closed and periodic in its parameter (circle, ellipse, closed B-spline), and its period, e.g. 2π for a circle. `parameterOf` returns a value in [0, period) for a periodic curve.
+- `boolean isPeriodic()` and `double period()`: whether the curve is closed and periodic in its parameter (circle, ellipse), and its period, e.g. 2π for a circle. `parameterOf` returns a value in [0, period) for a periodic curve. B-splines are not periodic, even closed ones.
+- `double[] parameterBounds()`: {start, end} of the parameter of a bounded curve (a B-spline), or `null`. A closed edge on such a curve covers the whole of it.
+- `double[] breaks()` and `boolean isPiecewiseStraight()`: the parameters where the pieces of the curve meet (the inner knots of a B-spline; none by default), and whether the curve is straight between them (a B-spline of degree 1, or a straight curve). The tessellator uses them.
 
 These methods have default implementations in `Curve` (not straight, not periodic), which the subclasses override.
 
@@ -269,9 +274,9 @@ These methods have default implementations in `Curve` (not straight, not periodi
 | `Line` | `LINE` | `pnt: CartesianPoint`, `dir: Vector` | C(t) = pnt + t · dir. Unbounded; the edge's vertices trim it. |
 | `Conic` (abstract) | `CONIC` | `position: Axis2Placement3D` | Holds the local frame common to circles and ellipses. |
 | `Circle` | `CIRCLE` | `radius` | C(t) = c + r (cos t · x + sin t · y) in the position frame. |
-| `Ellipse` | `ELLIPSE` | `semiAxis1`, `semiAxis2` | C(t) = c + a cos t · x + b sin t · y. |
+| `Ellipse` | `ELLIPSE` | `semiAxis1`, `semiAxis2` | C(t) = c + a cos t · x + b sin t · y. `parameterOf`: t = atan2(y / b, x / a) of the local coordinates. |
 | `BSplineCurve` (abstract) | `B_SPLINE_CURVE` | `degree`, `controlPointsList`, `curveForm`, `closedCurve`, `selfIntersect` | Holds the control points and the degree. |
-| `BSplineCurveWithKnots` | `B_SPLINE_CURVE_WITH_KNOTS` | `knotMultiplicities`, `knots`, `knotSpec` | Expands the knots by their multiplicities, and evaluates the curve with de Boor's algorithm. |
+| `BSplineCurveWithKnots` | `B_SPLINE_CURVE_WITH_KNOTS` | `knotMultiplicities`, `knots`, `knotSpec` | Expands the knots by their multiplicities into U = (u_0 … u_m), and evaluates the curve with de Boor's algorithm over [u_p, u_{m−p}]. `parameterOf` searches the closest point: 8 samples per knot span, then golden-section search. The constructor rejects knots that do not fit the control points. |
 | `RationalBSplineCurveWithKnots` | complex instance `(… B_SPLINE_CURVE_WITH_KNOTS … RATIONAL_B_SPLINE_CURVE …)` | `weightsData` | NURBS. Evaluates in homogeneous coordinates and divides by the weight. It is built from a `ComplexRecord` (see `static-structure.md` §5.3). |
 | `SurfaceCurve` | `SURFACE_CURVE` | `curve3d: Curve`, `associatedGeometry`, `masterRepresentation` | A curve on surfaces. Only `curve3d` is used: every `Curve` method delegates to it. The pcurves in `associatedGeometry` are not read (FR-1.5). |
 | `SeamCurve` | `SEAM_CURVE` | (same as `SurfaceCurve`) | The seam edge of a closed surface. Behaves like `SurfaceCurve`. |

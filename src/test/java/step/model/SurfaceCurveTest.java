@@ -40,4 +40,16 @@ public class SurfaceCurveTest {
         assertFalse(seam.isPeriodic());
         assertEquals("SEAM_CURVE", seam.getStepType());
     }
+
+    @Test
+    public void delegatesToTheBSpline() {
+        RationalBSplineCurveWithKnots spline = RationalBSplineCurveWithKnotsTest.circle(5,
+                new double[] {1, 0.5, 1, 0.5, 1, 0.5, 1, 0.5, 1});
+        SurfaceCurve sc = new SurfaceCurve(1, "", spline);
+        assertEquals(0, spline.evaluate(0.3).distance(sc.evaluate(0.3)), EPS);
+        assertEquals(3, sc.breaks().length);
+        assertEquals(1, sc.parameterBounds()[1], 0);
+        assertFalse(sc.isPiecewiseStraight());
+        assertTrue(new SurfaceCurve(1, "", Shapes.line(Vec3.ZERO, Vec3.X, 1)).isPiecewiseStraight());
+    }
 }

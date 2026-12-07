@@ -39,4 +39,28 @@ public abstract class Curve extends GeometricRepresentationItem {
     public double period() {
         return 0;
     }
+
+    /**
+     * Returns {start, end} of the parameter of a bounded curve (a B-spline), or {@code null}
+     * for an unbounded curve (a line) or a periodic one (a circle).
+     */
+    public double[] parameterBounds() {
+        return null;
+    }
+
+    /**
+     * Returns the parameters, in increasing order, where the pieces of the curve meet and it
+     * may not be smooth: the distinct inner knots of a B-spline. None by default.
+     */
+    public double[] breaks() {
+        return new double[0];
+    }
+
+    /**
+     * Returns whether the curve is straight between its {@link #breaks()}, so that the points
+     * at the breaks describe it exactly: a B-spline of degree 1, or a straight curve.
+     */
+    public boolean isPiecewiseStraight() {
+        return isStraight();
+    }
 }

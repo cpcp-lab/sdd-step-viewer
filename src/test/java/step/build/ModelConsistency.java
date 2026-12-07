@@ -53,6 +53,39 @@ public final class ModelConsistency {
         return problems;
     }
 
+    /**
+     * Every edge's curve lies on the surface of each face that it bounds: checked at
+     * {@code samples} + 1 points along the edge. Edges without a curve and faces without a
+     * surface are not checked.
+     */
+    public static List<String> edgesOnSurfaces(StepModel model, int samples, double tolerance) {
+        List<String> problems = new ArrayList<String>();
+        for (ManifoldSolidBrep solid : model.getSolids()) {
+            for (FaceSurface f : solid.getOuter().collect(FaceSurface.class)) {
+                Surface s = f.getFaceGeometry();
+                if (s == null) {
+                    continue;
+                }
+                for (EdgeCurve e : f.collect(EdgeCurve.class)) {
+                    if (!e.hasCurve()) {
+                        continue;
+                    }
+                    double[] range = e.parameterRange();
+                    double worst = 0;
+                    for (int i = 0; i <= samples; i++) {
+                        Vec3 p = e.getEdgeGeometry().evaluate(range[0] + (range[1] - range[0]) * i / samples);
+                        worst = Math.max(worst, s.distanceTo(p));
+                    }
+                    if (worst > tolerance) {
+                        problems.add(f + ": " + e + " (" + e.getEdgeGeometry().getStepType() + ") is up to " + worst
+                                + " from " + s);
+                    }
+                }
+            }
+        }
+        return problems;
+    }
+
     /** Every vertex of a face's loops lies on the face's surface. */
     public static List<String> verticesOnSurfaces(StepModel model, double tolerance) {
         List<String> problems = new ArrayList<String>();

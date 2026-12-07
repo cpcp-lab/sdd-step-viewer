@@ -79,8 +79,11 @@ public class DatasetHiddenLinesTest {
                     assertTrue(p.getPoints().size() >= 2 && p.getOccluders() >= 0);
                 }
             }
-            System.out.println(String.format(Locale.ROOT, "%s: slowest of %d random directions %.1f ms", part,
-                    RANDOM_DIRECTIONS, slowest));
+            double tolerance = new HiddenLines(FaceDomain.allOf(TestModels.part(part), new EdgeTessellator()))
+                    .getTolerance();
+            System.out.println(String.format(Locale.ROOT,
+                    "%s: slowest of %d random directions %.1f ms, tolerance %.4g", part, RANDOM_DIRECTIONS, slowest,
+                    tolerance));
             checked++;
         }
         assertEquals(14, checked);

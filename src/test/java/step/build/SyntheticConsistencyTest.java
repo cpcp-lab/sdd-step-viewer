@@ -15,7 +15,7 @@ public class SyntheticConsistencyTest {
     @Test
     public void allSyntheticSolidsAreConsistent() throws IOException {
         for (String name : new String[] {"cube.step", "cylinder.step", "half-cylinder.step", "cylinder-occ.step",
-                "block-hole.step"}) {
+                "block-hole.step", "cylinder-nurbs.step", "slanted-cylinder.step"}) {
             assertEquals(name, Collections.<String>emptyList(),
                     ModelConsistency.check(TestModels.fixture(name), TOLERANCE));
         }

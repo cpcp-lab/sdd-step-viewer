@@ -1,4 +1,6 @@
-# STEP Viewer
+# STEP 3D Object Viewer
+
+<img src="screenshot.png" alt="Screenshot" width="600" />
 
 ## Overview
 
